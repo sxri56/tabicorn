@@ -21,6 +21,7 @@ export const TERMS = [
   /\bteam\s+rocket\b/i, /\bprofessor\s+oak\b/i, /\bgym\s+leader\b/i, /\bbug\s+catcher\b/i, /\bace\s+trainer\b/i,
   /\bpallet\s+town\b/i, /\bkanto\b/i, /\bred\s*\/\s*blue\b/i,
   /gotta\s+catch/i, /catch\s+['’]?em\s+all/i, /catch\s+them\s+all!/i, /\bfan[-\s]made\b/i,
+  /\bgo[-\s]*style\b/i, /\bniantic\b/i, /\bpkmn\b/i, /\bash\s+ketchum\b/i, /\btrainer\s+battles?\b/i, /\bwild\s+\S+\s+seen\b/i,
   /\bpikachu\b/i, /\bmewtwo\b/i, /\bcharizard\b/i, /\bbulbasaur\b/i, /\bsquirtle\b/i, /\beevee\b/i,
 ];
 

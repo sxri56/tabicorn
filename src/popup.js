@@ -98,11 +98,11 @@ function renderTrainer(s) {
   if (next) {
     const bar = el("div", "xpbar wide"); const fill = el("i"); fill.style.width = (100 * Math.min(uniq, next.at)) / next.at + "%"; bar.append(fill);
     const rw = Object.entries(next.reward).map(([k, v]) => (k === "coins" ? `${v} coins` : `${v}× ${ITEMS[k].name}`)).join(" · ");
-    ms.append(el("div", "row", `${uniq}/${next.at} species → "${next.title}"`), bar, el("div", "muted small", "Reward: " + rw));
+    ms.append(el("div", "row", `${uniq}/${next.at} ${PACK.creatures} → "${next.title}"`), bar, el("div", "muted small", "Reward: " + rw));
   } else ms.append(el("div", null, "All milestones reached. Collection complete!"));
   const t = s.stats, kv = $("kv"); kv.textContent = "";
   const acc = t.throws ? Math.round((100 * t.excellent) / t.throws) : 0;
-  for (const [k, v] of [[`Wild ${PACK.creatures} seen`, t.spawns], ["Encounters", t.engaged], ["Throws", t.throws], ["Excellent throws", `${t.excellent} (${acc}%)`], ["Fled", t.fled], ["Ran away", t.ran], ["Ignored", t.missed], ["Berries fed", t.berries], ["Transferred", t.transferred], ["Best streak", t.bestStreak + " days"], ["Coins earned", t.coinsEarned.toLocaleString()], ["Coins spent", t.coinsSpent.toLocaleString()]]) {
+  for (const [k, v] of [[`${PACK.creatures[0].toUpperCase()}${PACK.creatures.slice(1)} spotted`, t.spawns], ["Encounters", t.engaged], ["Throws", t.throws], ["Excellent throws", `${t.excellent} (${acc}%)`], ["Fled", t.fled], ["Ran away", t.ran], ["Ignored", t.missed], ["Berries fed", t.berries], ["Transferred", t.transferred], ["Best streak", t.bestStreak + " days"], ["Coins earned", t.coinsEarned.toLocaleString()], ["Coins spent", t.coinsSpent.toLocaleString()]]) {
     kv.append(el("dt", null, k), el("dd", null, String(v)));
   }
 }
@@ -328,7 +328,7 @@ $("importFile").addEventListener("change", async (e) => {
   let data; try { data = JSON.parse(await f.text()); } catch { $("backupMsg").textContent = "That file isn't valid JSON."; return; }
   if (!confirm("Restore this backup? It replaces your current progress.")) return;
   const r = await send({ type: "importSave", data });
-  $("backupMsg").textContent = r.error ? r.error : `Restored! ${r.dex} species, ${r.coins} coins.`;
+  $("backupMsg").textContent = r.error ? r.error : `Restored! ${r.dex} ${PACK.creatures}, ${r.coins} coins.`;
   refresh();
 });
 for (const [k, label] of Object.entries(SPRITE_SETS)) $("art").append(el("option", null, label, { value: k }));

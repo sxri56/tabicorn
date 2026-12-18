@@ -15,3 +15,6 @@ content/example/assets/
 .pack
 extension*/
 local/
+
+# personal Claude notes (kept local)
+CLAUDE.local.md

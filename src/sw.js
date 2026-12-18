@@ -482,7 +482,7 @@ async function doThrow({ encId, ball, q, berry }, sender) {
     s.inv[ball]--; s.stats.throws++;
     const t = TIERS[e.tier];
     const tq = THROW_BY_Q[q];
-    if (!tq) { // missed the target: the berry stays in the bag
+    if (!tq) { // missed the target: the treat stays in the bag
       e.misses++; await setEnc(e);
       return { result: "miss", inv: { ...s.inv }, out: totalBalls(s.inv) === 0, misses: e.misses };
     }

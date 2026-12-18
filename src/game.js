@@ -404,7 +404,7 @@ import { CSS } from "./game.css.js";
       const res = await resP;
       if (!res || res.gone || res.error) { ball.remove(); await say(T.vanished); return endWith(1200); }
       inv = res.inv;
-      if (res.result && res.result !== "miss") berrySel = null; // berry is eaten when the ball connects
+      if (res.result && res.result !== "miss") berrySel = null; // the treat is used up when the throw connects
       renderBalls();
 
       if (res.result === "miss" || res.noBall) {
@@ -454,7 +454,7 @@ import { CSS } from "./game.css.js";
         extra.push(...taskLines(res.tasks));
         for (const m of res.milestones || []) {
           const gifts = Object.entries(m.reward).map(([k, v]) => k === "coins" ? `${v} coins` : `${v} ${ITEMS[k].name}${v > 1 ? "s" : ""}`).join(", ");
-          extra.push(`MILESTONE! ${m.at} species: "${m.title}". Got ${gifts}!`);
+          extra.push(`MILESTONE! ${m.at} ${PACK.creatures}: "${m.title}". Got ${gifts}!`);
         }
         await sleep(700);
         await say(`${lines}   +${res.xp} XP`);

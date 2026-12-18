@@ -31,7 +31,7 @@ h3{font-size:11px;margin:0 0 6px;text-transform:uppercase;color:#505048}
 .tabs button:hover{background:#e8e8d8}
 .tab{max-height:470px;overflow:auto;scrollbar-width:thin}
 body.welcome .tab{max-height:none}
-/* trainer */
+/* profile */
 .row{display:flex;align-items:center;gap:8px}
 .lv{font-size:14px;white-space:nowrap}
 .xpbar{flex:1;height:10px;border:2px solid #202028;background:#fff}

@@ -97,7 +97,7 @@ export const ROUTE_GAP_MS = [30e3, 90e3];        // spawns every 30-90s while on
 export const ROUTES = PACK.routes || [];
 export const TRANSFER_COINS = 3;
 
-// Unique-species milestones: scaled to the pack's creature count. Titles come from the pack.
+// Collection milestones: scaled to the pack's creature count. Titles come from the pack.
 const MS = [
   { at: 10,    reward: { b2: 10, coins: 100 } },
   { at: 25,    reward: { b3: 5, boost: 1, coins: 200 } },
@@ -127,7 +127,7 @@ export const TASK_POOL = [
   { type: "rare",    ev: "rare",      target: 1, reward: { coins: 60 },          label: () => { const l = TIERS[RARE_PLUS[0]].label; return `Catch ${/^[AEIOU]/i.test(l) && l.length > 1 || /^[AEFHILMNORSX]$/i.test(l) ? "an" : "a"} ${l}${l.length <= 3 ? "-tier" : ""} or better`; } },
   { type: "exc2",    ev: "excellent", target: 2, reward: { coins: 40 },          label: () => "Land 2 Excellent throws" },
   { type: "good5",   ev: "good",      target: 5, reward: { coins: 40, t1: 1 },   label: () => "Land 5 Great-or-better throws" },
-  { type: "new1",    ev: "new",       target: 1, reward: { coins: 50 },          label: () => `Add a new species to your ${PACK.dex}` },
+  { type: "new1",    ev: "new",       target: 1, reward: { coins: 50 },          label: () => `Add a new ${PACK.creature} to your ${PACK.dex}` },
   { type: "treat2",  ev: "treat",     target: 2, reward: { coins: 30, t1: 1 },   label: () => `Use 2 ${PACK.treatWord || "treats"}` },
   { type: "first1",  ev: "firstball", target: 1, reward: { coins: 35 },          label: () => "Catch one with your very first throw" },
 ];
