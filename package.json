@@ -1,0 +1,36 @@
+{
+  "name": "tabicorn",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tabicorn: founders, VCs and startup legends spawn on the pages you browse. Pitch them, sign them, fill your Rolodex.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs && node scripts/make-test-build.mjs",
+    "build:release": "node build.mjs --release",
+    "fixtures": "node test/server.mjs",
+    "test": "node test/e2e.mjs",
+    "test:stage2": "node test/e2e-stage2.mjs",
+    "test:status": "node test/e2e-status.mjs",
+    "shots": "node test/popup-shots.mjs",
+    "perf": "node test/perf.mjs",
+    "test:stage3": "node test/e2e-stage3.mjs",
+    "test:release": "node build.mjs --release && node scripts/make-test-build.mjs dist-release dist-release-test && node test/release-smoke.mjs",
+    "build:original": "node build.mjs --pack=original",
+    "build:store": "node build.mjs --store",
+    "ip-guard": "node scripts/ip-guard.mjs",
+    "store-kit": "node scripts/store-kit.mjs",
+    "test:stage4": "node test/e2e-stage4.mjs",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "repo-guard": "node scripts/repo-guard.mjs",
+    "example": "node tools/make-example-pack.mjs",
+    "build:example": "node build.mjs --pack=example",
+    "build:startup": "node build.mjs --pack=startup",
+    "media": "node scripts/demo-media.mjs",
+    "release": "node build.mjs --store"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.63.0"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,367 @@
+import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS } from "./data.js";
+
+const $ = (id) => document.getElementById(id);
+const ORIGINS = ["http://*/*", "https://*/*"];
+const welcome = new URLSearchParams(location.search).has("welcome");
+if (welcome) document.body.classList.add("welcome");
+const send = (m) => chrome.runtime.sendMessage(m);
+function el(tag, cls, text, attrs) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  if (attrs) for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+const img = (src, cls, alt = "") => el("img", cls, null, { src, alt });
+const itemImg = (k, cls = "ico") => img(`items/${ITEMS[k].sprite}.png`, cls, ITEMS[k].name);
+const pad3 = (n) => String(n).padStart(3, "0");
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function fmtWait(ms) {
+  if (ms <= 0) return "any moment now";
+  const m = Math.round(ms / 60000);
+  return m < 1 ? "under a minute" : m < 90 ? `~${m} min` : `~${Math.round(m / 60)} h`;
+}
+
+let st = null, tab = welcome ? "trainer" : (localStorage.getItem("pkbTab") || "trainer");
+let dexFilter = "all", selected = null, currentHost = "";
+
+// ---------- tabs ----------
+function showTab(t) {
+  tab = t;
+  try { localStorage.setItem("pkbTab", t); } catch {}
+  for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.tab === t);
+  for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== "tab-" + t;
+  render();
+}
+$("tabs").addEventListener("click", (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+
+// ---------- spawn status for the current tab ----------
+const STATUS_TEXT = {
+  "no-permission": () => "Site access is off. Click \"Turn on spawns\" above.",
+  "not-injectable": () => "Chrome doesn't let extensions draw on this page (chrome:// pages, New Tab, Web Store, PDFs). Switch to a normal website.",
+  blocked: (d) => `${d.host} is on your blocked list.`,
+  snoozed: () => "Spawns are snoozed.",
+  "no-loader": () => `This tab was open before ${PACK.gameName} had access, so it can't spawn yet.`,
+};
+let diag = null;
+async function checkStatus() {
+  try { diag = await send({ type: "diagnose" }); } catch { return; }
+  const box = $("status"); box.textContent = ""; box.hidden = false;
+  const d = diag;
+  if (d.status === "ok") {
+    box.className = "status good";
+    box.append(el("span", null, `✓ ${PACK.creatures} can appear on ${d.host}`));
+    return;
+  }
+  box.className = "status warn";
+  box.append(el("span", null, STATUS_TEXT[d.status]?.(d) || d.status));
+  const act = (label, fn) => { const b = el("button", "btn sm", label); b.addEventListener("click", async () => { await fn(); await refresh(); checkStatus(); }); box.append(b); };
+  if (d.status === "blocked") act("Unblock", () => send({ type: "block", host: d.host, on: false }));
+  if (d.status === "snoozed") act("Resume", () => send({ type: "snooze", minutes: 0 }));
+  if (d.status === "no-loader") act("Fix this tab", () => send({ type: "fixTab" }));
+  if (d.status === "no-permission") box.hidden = true; // the big yellow card already says it
+}
+
+// ---------- render ----------
+async function refresh() { st = await send({ type: "state" }); render(); }
+function render() {
+  if (!st) return;
+  const s = st.save;
+  $("perm").hidden = st.sites;
+  $("devBadge").hidden = $("devtools").hidden = !st.dev;
+  $("hdrCoins").textContent = s.coins.toLocaleString();
+  ({ trainer: renderTrainer, dex: renderDex, store: renderStore, bag: renderBag, settings: renderSettings })[tab]?.(s);
+}
+
+function renderTrainer(s) {
+  $("lv").textContent = s.level;
+  $("xpfill").style.width = Math.min(100, (100 * s.xp) / st.xpNeed) + "%";
+  $("xptxt").textContent = `${s.xp.toLocaleString()}/${st.xpNeed.toLocaleString()} XP`;
+  const uniq = Object.values(s.dex).filter((d) => d.c > 0).length;
+  const reached = MILESTONES.filter((m) => s.milestones.includes(m.at));
+  $("trainerTitle").textContent = reached.length ? `★ ${reached[reached.length - 1].title}` : "";
+  $("dexCount").textContent = `${uniq}/${TOTAL}`;
+  $("caught").textContent = s.stats.caught;
+  $("shinies").textContent = s.stats.shinies;
+  $("streak").textContent = s.stats.streak + "d";
+  renderBuffs();
+  renderRoutes();
+  renderTasks();
+  renderBuddy(s);
+  const rec = $("recent");
+  if (s.recent.length) {
+    rec.textContent = "";
+    for (const r of s.recent) { const i = img(`sprites/${s.settings.art}/${r.pid}.png`, r.shiny ? "shiny" : "", NAMES[r.pid]); i.title = NAMES[r.pid]; rec.append(i); }
+  }
+  const next = MILESTONES.find((m) => !s.milestones.includes(m.at));
+  const ms = $("milestone"); ms.textContent = "";
+  if (next) {
+    const bar = el("div", "xpbar wide"); const fill = el("i"); fill.style.width = (100 * Math.min(uniq, next.at)) / next.at + "%"; bar.append(fill);
+    const rw = Object.entries(next.reward).map(([k, v]) => (k === "coins" ? `${v} coins` : `${v}× ${ITEMS[k].name}`)).join(" · ");
+    ms.append(el("div", "row", `${uniq}/${next.at} species → "${next.title}"`), bar, el("div", "muted small", "Reward: " + rw));
+  } else ms.append(el("div", null, "All milestones reached. Collection complete!"));
+  const t = s.stats, kv = $("kv"); kv.textContent = "";
+  const acc = t.throws ? Math.round((100 * t.excellent) / t.throws) : 0;
+  for (const [k, v] of [[`Wild ${PACK.creatures} seen`, t.spawns], ["Encounters", t.engaged], ["Throws", t.throws], ["Excellent throws", `${t.excellent} (${acc}%)`], ["Fled", t.fled], ["Ran away", t.ran], ["Ignored", t.missed], ["Berries fed", t.berries], ["Transferred", t.transferred], ["Best streak", t.bestStreak + " days"], ["Coins earned", t.coinsEarned.toLocaleString()], ["Coins spent", t.coinsSpent.toLocaleString()]]) {
+    kv.append(el("dt", null, k), el("dd", null, String(v)));
+  }
+}
+function renderRoutes() {
+  const card = $("routeCard"), box = $("routes"); if (!card) return;
+  card.hidden = !ROUTES.length; box.textContent = "";
+  const on = st.route;
+  for (const r of ROUTES) {
+    const active = on && on.id === r.id;
+    const row = el("div", "route" + (active ? " on" : ""));
+    const info = el("div", "info");
+    info.append(el("div", "dname", r.name), el("div", "small muted", r.blurb));
+    if (active) info.append(el("div", "small", null, { "data-routetimer": "1" }));
+    const btn = el("button", "btn sm" + (active ? " warn" : " ok"), active ? "End" : on ? "Switch" : "Start");
+    btn.addEventListener("click", async () => { await send({ type: "route", id: active ? null : r.id }); refresh(); });
+    row.append(info, btn); box.append(row);
+  }
+  if (!on) box.append(el("div", "small muted", `Start a route for ${Math.round(ROUTE_MS / 60e3)} min of faster spawns from that area.`));
+  tickRoute();
+}
+function tickRoute() {
+  const t = document.querySelector("[data-routetimer]"); if (!t || !st.route) return;
+  const left = st.route.left - (Date.now() - st.now);
+  if (left <= 0) refresh(); else t.textContent = `On route · ${mmss(left)} left · spawns every 30–90s`;
+}
+function renderTasks() {
+  const box = $("tasks"); box.textContent = "";
+  const gifts = (rw) => Object.entries(rw).map(([k, v]) => (k === "coins" ? `${v}¢` : `${v}× ${ITEMS[k].name}`)).join(" + ");
+  for (const t of st.tasks || []) {
+    const row = el("div", "task" + (t.done ? " done" : ""));
+    const top = el("div", "row");
+    top.append(el("span", "tl", (t.done ? "✓ " : "") + t.label), el("span", "tr small", gifts(t.reward)));
+    const bar = el("div", "xpbar wide"); const f = el("i"); f.style.width = (100 * t.progress) / t.target + "%"; bar.append(f);
+    row.append(top, bar, el("div", "small muted", `${t.progress}/${t.target}`));
+    box.append(row);
+  }
+  if (!(st.tasks || []).length) box.append(el("div", "muted", "New tasks every day."));
+}
+function renderBuddy(s) {
+  const row = $("buddyRow"); row.textContent = "";
+  const b = s.buddy;
+  if (!b?.pid) {
+    row.append(el("div", "muted", Object.keys(s.dex).length ? `Pick a buddy: open the ${PACK.dex}, tap one you've caught, then "Set as buddy".` : `Catch a ${PACK.creature}, then pick it as your buddy in the ${PACK.dex}. It hangs out in the corner of your pages and earns coins while you browse.`));
+    return;
+  }
+  const pic = img(`sprites/${s.settings.art}/${b.pid}.png`, "buddypic" + (b.shiny ? " shiny" : ""), NAMES[b.pid]);
+  const info = el("div", "info");
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const dayCoins = b.day === todayKey ? b.dayCoins : 0;
+  info.append(el("div", "dname", NAMES[b.pid]));
+  const bar = el("div", "xpbar wide"); const f = el("i"); f.style.width = (100 * b.mins) / BUDDY.rewardEveryMin + "%"; bar.append(f);
+  info.append(el("div", "small muted", `${b.mins}/${BUDDY.rewardEveryMin} active min → +${BUDDY.coins}¢ +${BUDDY.xp} XP`), bar,
+    el("div", "small muted", `Today ${dayCoins}/${BUDDY.dailyCoinCap}¢ · all-time ${b.earned}¢`));
+  const btns = el("div", "devrow");
+  const toggle = el("button", "btn sm" + (b.hidden ? " ok" : ""), b.hidden ? "Show on pages" : "Hide");
+  toggle.addEventListener("click", async () => { await send({ type: "buddyHide", hidden: !b.hidden }); refresh(); });
+  const reset = el("button", "btn sm", "Reset position");
+  reset.addEventListener("click", async () => { await send({ type: "buddyPos", reset: true }); refresh(); });
+  btns.append(toggle, reset);
+  info.append(btns);
+  row.append(pic, info);
+}
+function renderBuffs() {
+  const s = st.save, b = $("buffs"); if (!b) return;
+  b.textContent = "";
+  const n = Date.now(), drift = n - st.now;
+  for (const k of ["lure", "boost"]) {
+    const left = st.buffs[k] - drift;
+    if (left > 0) { const d = el("div", "buff"); d.append(itemImg(k), el("span", null, `${ITEMS[k].name} · ${mmss(left)}`)); b.append(d); }
+  }
+  const nx = $("next");
+  if (!st.sites) nx.textContent = "Spawns are off until you turn them on above.";
+  else if (s.snoozeUntil > n) nx.textContent = `Snoozed for ${fmtWait(s.snoozeUntil - n)}.`;
+  else if (st.enc) nx.textContent = `A wild ${PACK.creature} is out there right now!`;
+  else nx.textContent = `Next wild ${PACK.creature}: ${fmtWait(s.nextSpawnAt - n)}`;
+}
+
+function renderDex(s) {
+  for (const b of $("dexFilter").children) b.classList.toggle("on", b.dataset.f === dexFilter);
+  const dupes = Object.values(s.dex).reduce((a, d) => a + Math.max(0, d.c - Math.max(1, d.s)), 0);
+  $("transferAll").textContent = dupes ? `Transfer ${dupes} dupes (+${dupes * TRANSFER_COINS}¢)` : "No dupes";
+  $("transferAll").disabled = !dupes;
+  const g = $("dexgrid"); g.textContent = "";
+  for (let id = 1; id <= TOTAL; id++) {
+    const d = s.dex[id], got = d && d.c > 0;
+    if (dexFilter === "caught" && !got) continue;
+    if (dexFilter === "missing" && got) continue;
+    const tile = el("button", "tile" + (got ? " got" : "") + (selected === id ? " sel" : ""), null, { title: got ? NAMES[id] : `#${pad3(id)} ???` });
+    tile.append(img(`sprites/${s.settings.art}/${id}.png`, "mon"), el("span", "num", "#" + pad3(id)));
+    if (got && d.c > 1) tile.append(el("span", "cnt", "×" + d.c));
+    if (got && d.s) tile.append(el("span", "star", "★"));
+    tile.addEventListener("click", () => { selected = selected === id ? null : id; renderDex(st.save); });
+    g.append(tile);
+  }
+  const det = $("detail");
+  det.hidden = !selected;
+  if (!selected) return;
+  det.textContent = "";
+  const d = s.dex[selected], got = d && d.c > 0, tier = TIERS[TIER_OF[selected]];
+  const big = img(`sprites/${s.settings.art}/${selected}.png`, "bigmon" + (got ? "" : " sil"));
+  const info = el("div", "info");
+  info.append(el("div", "dname", got ? `#${pad3(selected)} ${NAMES[selected]}` : `#${pad3(selected)} ???`));
+  const badge = el("span", "badge", tier.label); badge.style.background = tier.color; info.append(badge);
+  if (got) {
+    info.append(el("div", "small", `Caught ×${d.c}${d.s ? ` · ★ shiny ×${d.s}` : ""}`), el("div", "small muted", "First caught " + new Date(d.f).toLocaleDateString()));
+    if (s.buddy?.pid !== selected) {
+      const bb = el("button", "btn sm ok", "Set as buddy");
+      bb.addEventListener("click", async () => { await send({ type: "setBuddy", pid: selected }); await refresh(); });
+      info.append(bb);
+    } else info.append(el("div", "small", "★ Your buddy"));
+    const extra = d.c - Math.max(1, d.s);
+    if (extra > 0) {
+      const tb = el("button", "btn sm", `Transfer ${extra} (+${extra * TRANSFER_COINS}¢)`);
+      tb.addEventListener("click", async () => { await send({ type: "transfer", pid: selected }); refresh(); });
+      info.append(tb);
+    }
+  } else info.append(el("div", "small muted", "Not caught yet."));
+  det.append(big, info);
+}
+$("dexFilter").addEventListener("click", (e) => { if (e.target.dataset.f) { dexFilter = e.target.dataset.f; renderDex(st.save); } });
+$("transferAll").addEventListener("click", async () => { const r = await send({ type: "transfer" }); await refresh(); if (r.transferred) $("transferAll").textContent = `Transferred ${r.transferred} → +${r.coins}¢`; });
+
+function renderStore(s) {
+  const list = $("storeList"); list.textContent = "";
+  for (const it of STORE) {
+    const item = ITEMS[it.item], locked = s.level < it.level;
+    const row = el("div", "item" + (locked ? " locked" : ""));
+    const left = el("div", "meta");
+    left.append(el("div", "iname", item.name + (it.qty > 1 ? ` ×${it.qty}` : "")), el("div", "idesc", item.desc + (it.weekly ? ` Max ${it.weekly} per week (${it.weekly - st.masterThisWeek} left).` : "")));
+    const btn = el("button", "btn buy");
+    btn.append(img("items/coin.png", "coin"), el("span", null, it.price.toLocaleString()));
+    if (locked) { btn.disabled = true; btn.textContent = `Lv ${it.level}`; }
+    else if (s.coins < it.price || (it.weekly && st.masterThisWeek >= it.weekly)) btn.disabled = true;
+    btn.addEventListener("click", async () => {
+      const r = await send({ type: "buy", id: it.id });
+      flash("storeToast", r.error ? r.error : `Bought ${r.got}× ${ITEMS[r.item].name}!`, !r.error);
+      refresh();
+    });
+    row.append(itemImg(it.item, "ico big"), left, btn);
+    list.append(row);
+  }
+}
+
+function renderBag(s) {
+  const list = $("bagList"); list.textContent = "";
+  const n = Date.now(), drift = n - st.now;
+  for (const k of ITEM_ORDER) {
+    const c = s.inv[k] || 0;
+    if (!c && !["b1", "lure", "boost"].includes(k) && !(st.buffs[k] > 0)) continue;
+    const item = ITEMS[k], row = el("div", "item");
+    const meta = el("div", "meta"); meta.append(el("div", "iname", `${item.name} ×${c}`), el("div", "idesc", item.desc));
+    row.append(itemImg(k, "ico big"), meta);
+    if (item.kind === "buff") {
+      const left = st.buffs[k] - drift;
+      const b = el("button", "btn use");
+      if (left > 0) { b.disabled = true; b.textContent = mmss(left); b.dataset.timer = k; }
+      else { b.textContent = "Use"; b.disabled = !c; }
+      b.addEventListener("click", async () => { const r = await send({ type: "use", item: k }); flash("bagToast", r.error || `${item.name} activated for 30 min!`, !r.error); refresh(); });
+      row.append(b);
+    }
+    list.append(row);
+  }
+}
+
+function renderSettings(s) {
+  $("sound").checked = !s.settings.muted;
+  $("pace").value = s.settings.pace;
+  $("art").value = s.settings.art;
+  const n = Date.now();
+  $("snoozeState").textContent = s.snoozeUntil > n ? `Snoozed until ${new Date(s.snoozeUntil).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "Spawns are on.";
+  $("resume").hidden = !(s.snoozeUntil > n);
+  const ts = $("thisSite"); ts.textContent = "";
+  if (currentHost) {
+    const on = s.settings.blocked.some((h) => currentHost === h || currentHost.endsWith("." + h));
+    const b = el("button", "btn sm" + (on ? " ok" : " warn"), on ? `Unblock ${currentHost}` : `Block ${currentHost}`);
+    b.addEventListener("click", async () => { await send({ type: "block", host: currentHost, on: !on }); refresh(); });
+    ts.append(b);
+  }
+  const ul = $("blocked"); ul.textContent = "";
+  for (const h of s.settings.blocked) {
+    const li = el("li", null, h), x = el("button", "x", "✕", { title: "Unblock" });
+    x.addEventListener("click", async () => { await send({ type: "block", host: h, on: false }); refresh(); });
+    li.append(x); ul.append(li);
+  }
+}
+
+let toastT = 0;
+function flash(id, text, good) {
+  const t = $(id); if (!t) return;
+  t.textContent = text; t.hidden = !text; t.className = "toast " + (good ? "good" : "bad");
+  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2200);
+}
+
+// ---------- events ----------
+$("grant").addEventListener("click", async () => {
+  const ok = await chrome.permissions.request({ origins: ORIGINS });
+  if (ok && welcome) {
+    $("perm").textContent = "";
+    $("perm").append(el("p", null, `You're all set! Browse normally: your first wild ${PACK.creature} shows up within a minute. You can close this tab.`));
+    $("perm").hidden = false;
+    $("perm").classList.add("done");
+    return;
+  }
+  refresh();
+});
+$("sound").addEventListener("change", (e) => send({ type: "setting", key: "muted", value: !e.target.checked }));
+if (__DEV__) for (const k of TIER_ORDER) $("tier").append(el("option", null, TIERS[k].label, { value: k }));
+for (const k of PACE_ORDER) $("pace").append(el("option", null, PACES[k].label, { value: k }));
+$("pace").addEventListener("change", (e) => send({ type: "setting", key: "pace", value: e.target.value }).then(refresh));
+$("exportBtn").addEventListener("click", async () => {
+  const data = await send({ type: "exportSave" });
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const a = el("a", null, null, { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `${PACK.gameName.replace(/[^\w-]+/g, "-")}-backup-${stamp}.json` });
+  document.body.append(a); a.click(); a.remove();
+  $("backupMsg").textContent = "Backup downloaded. Keep it somewhere safe.";
+});
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async (e) => {
+  const f = e.target.files?.[0]; e.target.value = "";
+  if (!f) return;
+  if (f.size > 5e6) { $("backupMsg").textContent = "That file is too big to be a backup."; return; }
+  let data; try { data = JSON.parse(await f.text()); } catch { $("backupMsg").textContent = "That file isn't valid JSON."; return; }
+  if (!confirm("Restore this backup? It replaces your current progress.")) return;
+  const r = await send({ type: "importSave", data });
+  $("backupMsg").textContent = r.error ? r.error : `Restored! ${r.dex} species, ${r.coins} coins.`;
+  refresh();
+});
+for (const [k, label] of Object.entries(SPRITE_SETS)) $("art").append(el("option", null, label, { value: k }));
+if (Object.keys(SPRITE_SETS).length < 2) $("art").closest("label").hidden = true;
+$("art").addEventListener("change", (e) => send({ type: "setting", key: "art", value: e.target.value }).then(refresh));
+document.querySelectorAll("[data-snooze]").forEach((b) => b.addEventListener("click", async () => {
+  const v = b.dataset.snooze;
+  await send({ type: "snooze", minutes: v === "tomorrow" ? 1 : +v, until: v === "tomorrow" ? "tomorrow" : undefined });
+  refresh();
+}));
+$("spawnNow").addEventListener("click", async () => {
+  const r = await send({ type: "spawnHere", tier: $("tier").value || null });
+  if (r.ok) { if (!welcome) window.close(); return; }
+  $("spawnMsg").textContent = "Couldn't spawn: " + (STATUS_TEXT[r.error]?.(r.diag || {}) || r.error);
+  $("spawnMsg").className = "small bad-text";
+});
+document.querySelectorAll("[data-op]").forEach((b) => b.addEventListener("click", async () => {
+  if (b.dataset.op === "reset" && !confirm("Wipe all progress?")) return;
+  await send({ type: "debug", op: b.dataset.op });
+  refresh();
+}));
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local") refresh(); });
+setInterval(() => {
+  if (!st) return;
+  if (tab === "trainer") { renderBuffs(); tickRoute(); }
+  if (tab === "bag") for (const b of document.querySelectorAll("[data-timer]")) { const left = st.buffs[b.dataset.timer] - (Date.now() - st.now); if (left <= 0) refresh(); else b.textContent = mmss(left); }
+}, 1000);
+
+// Current site (for the Block button). Host permission lets us read the active tab's URL.
+chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => {
+  try { const u = new URL(t?.url || ""); if (/^https?:$/.test(u.protocol)) currentHost = u.hostname.replace(/^www\./, ""); } catch {}
+  render();
+}).catch(() => {});
+showTab(tab);
+refresh();
+if (!welcome) checkStatus();

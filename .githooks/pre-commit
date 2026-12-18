@@ -1,0 +1,7 @@
+#!/bin/sh
+# Blocks commits that contain third-party IP (see CONTRIBUTING.md). Enabled by `npm install` (prepare script).
+node scripts/repo-guard.mjs || {
+  echo ""
+  echo "Commit blocked by the IP guard. Remove the findings above, then commit again."
+  exit 1
+}

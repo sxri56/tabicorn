@@ -1,0 +1,2 @@
+<!doctype html><html><head><title>SPA wiper</title></head><body><div id=app>v0</div>
+<script>let n=0;setInterval(()=>{n++;document.body.innerHTML='<div id=app>render '+n+'</div>';if(n%3==0){for(const c of [...document.documentElement.children]) if(c!==document.head&&c!==document.body) c.remove()}},1500)</script></body></html>

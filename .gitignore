@@ -1,0 +1,17 @@
+# dependencies & build output
+node_modules/
+dist/
+dist-*/
+store/
+test/shots/
+
+# ---- ASSETS & PRIVATE CONTENT: never committed (the repo is code only) ----
+# every content pack is private except the example pack's pack.js;
+# its art is generated locally by `npm run example`
+content/*
+!content/example/
+content/example/assets/
+# local pack selector, personal builds and notes
+.pack
+extension*/
+local/

@@ -1,0 +1,73 @@
+# Tabicorn
+
+**Founders, VCs and startup legends spawn on the pages you browse.** Click one, time your pitch on the moving bar, and send a Cold Email, a Warm Intro or a Term Sheet. Sign them, fill your Rolodex, and chase the one-in-2,000 Turtleneck.
+
+![Tabicorn demo: a legend spawns on a recipe page and gets signed](docs/media/demo.gif)
+
+72 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
+
+| | | |
+|---|---|---|
+| ![Rolodex](docs/media/popup-dex.png) | ![Scout profile](docs/media/popup-trainer.png) | ![Store](docs/media/popup-store.png) |
+
+Runs entirely in your browser: no servers, no accounts, no tracking. Your progress lives in `chrome.storage` and can be backed up to a file.
+
+## Play it
+
+1. Download the latest `tabicorn-x.y.z.zip` from [**Releases**](../../releases) and unzip it.
+2. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the unzipped folder.
+4. On the welcome page, click **Turn on spawns**. Your first builder shows up within a minute. They only appear on normal web pages, not on the New Tab page.
+
+Works in Chrome, Edge, Brave and Arc. Free and open source; not on the Chrome Web Store.
+
+## Build from source
+
+This repo is **code only**: Tabicorn's art and characters live in a private content pack. A throwaway `example` pack lets you run the engine:
+
+```
+npm install
+npm run example          # generate throwaway example art (not committed)
+npm run build:example    # -> dist-example/
+```
+Then load `dist-example/` unpacked the same way.
+
+## What's in it
+
+- **Spawns:** one global spawn timer shared by all tabs (pull/claim, so there's never more than one). It only spawns on a visible, focused tab, never while you're typing, in fullscreen or behind a modal. Pace options: Chill, Normal or Lots. There's also snooze and a per-site block.
+- **Catch screen:** a timing bar (okay/nice/great/excellent), a throw arc, a capture flash, 1–3 shakes, breakouts and flees. Synthesized chiptune SFX with mute.
+- **Economy:** seven rarity tiers (D → C → B → A → S → SS → SSS), four pitch tiers, treats, a spawn lure, a 2× boost, a level-gated shop, duplicate transfers, collection milestones, daily tasks and daily streaks. Clock tricks are guarded against. The design was tuned with a 90-day simulation of light, median and heavy players.
+- **Buddy:** a draggable corner companion that reacts to spawns and catches and earns coins for active browsing (daily cap, no idle farming).
+- **Backup:** export/import with full validation of the imported file.
+
+## Performance
+
+| | Result |
+|---|---|
+| Always-on content script | 1.6 KB min |
+| Idle script time per page | 0 ms/min (same as no extension); 1.25 ms/min with the buddy shown |
+| Game code | ~27 KB, injected only into the tab where something spawns |
+| Long tasks at spawn / catch screen | none |
+
+Permissions: `storage` and `scripting`, plus **optional** site access requested from the welcome page. No `tabs`, no `web_accessible_resources` (sprites are sent from the service worker, so pages can't fingerprint the extension). There are no network requests at all.
+
+## Architecture
+
+- `src/sw.js`: the service worker is the single writer of state (serialized commit queue). It handles spawn claims, catch RNG, rewards, tasks and backups.
+- `src/loader.js`: the always-on content script (timers and guards only, no DOM).
+- `src/game.js`: injected on spawn. It uses a closed shadow root and top-layer popovers, so page CSS, z-index and transforms can't break it.
+- `src/buddy.js`: only registered while a buddy is shown.
+- `src/popup.*`: tabs for Scout, Rolodex, Store, Bag and Settings.
+- `content/<pack>/`: all names, text, items and art (see CONTRIBUTING.md). Only `content/example/pack.js` is in the repo.
+
+## IP policy
+
+This repo ships **no third-party franchise content**, and the game's art stays out of it (only the README screenshots in `docs/media/`). Every character is an archetype; none is modeled on a real person. A pre-commit hook and CI:
+- refuse any image file (outside `docs/media/`) or private content pack in a commit
+- scan every committed file and every store build for franchise names, items, slogans and game lines
+
+See CONTRIBUTING.md.
+
+## License
+
+Code: MIT (`LICENSE`). The game's art, characters, names and text are not in this repo and are all rights reserved (`ASSETS-LICENSE.md`).

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{gameName}}</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<main id="app">
+  <header class="hdr">
+    <img class="logo" src="icons/icon32.png" alt="">
+    <h1>{{gameName}}</h1>
+    <span class="coins-pill"><img src="items/coin.png" alt=""><b id="hdrCoins">0</b></span>
+    <span class="dev" id="devBadge" hidden>DEV</span>
+  </header>
+
+  <section class="card perm" id="perm" hidden>
+    <h2>Let {{creatures}} appear on websites</h2>
+    <p>Wild {{creatures}} pop up on the pages you browse. Chrome will ask to let {{gameName}} "read and change data on websites": that's only so it can draw the {{creatures}} on the page. Nothing is read, saved or sent anywhere.</p>
+    <button class="btn big" id="grant">Turn on spawns</button>
+  </section>
+
+  <div class="status" id="status" hidden></div>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="trainer" class="on">{{player}}</button>
+    <button data-tab="dex">{{dex}}</button>
+    <button data-tab="store">Store</button>
+    <button data-tab="bag">Bag</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <!-- TRAINER -->
+  <section class="tab" id="tab-trainer">
+    <div class="card trainer">
+      <div class="row">
+        <div class="lv">Lv <b id="lv">1</b></div>
+        <div class="xpbar"><i id="xpfill"></i></div>
+        <div class="xptxt" id="xptxt"></div>
+      </div>
+      <div class="title-line" id="trainerTitle"></div>
+      <div class="stats">
+        <div><span>{{dex}}</span><b id="dexCount">0/{{total}}</b></div>
+        <div><span>Caught</span><b id="caught">0</b></div>
+        <div><span>Shinies</span><b id="shinies">0</b></div>
+        <div><span>Streak</span><b id="streak">0d</b></div>
+      </div>
+      <div class="buffs" id="buffs"></div>
+    </div>
+    <div class="card" id="routeCard">
+      <h3>Routes</h3>
+      <div class="routes" id="routes"></div>
+    </div>
+    <div class="card">
+      <h3>Today's tasks</h3>
+      <div class="tasks" id="tasks"></div>
+    </div>
+    <div class="card buddycard" id="buddyCard">
+      <h3>Buddy</h3>
+      <div class="buddyrow" id="buddyRow"></div>
+    </div>
+    <div class="card">
+      <div class="next" id="next">…</div>
+      <h3>Recent catches</h3>
+      <div class="recent" id="recent"><span class="muted">Nothing yet. Keep browsing!</span></div>
+    </div>
+    <div class="card">
+      <h3>Next milestone</h3>
+      <div id="milestone"></div>
+    </div>
+    <div class="card">
+      <h3>{{player}} stats</h3>
+      <dl class="kv" id="kv"></dl>
+    </div>
+  </section>
+
+  <!-- COLLECTION -->
+  <section class="tab" id="tab-dex" hidden>
+    <div class="dexbar">
+      <div class="seg" id="dexFilter">
+        <button data-f="all" class="on">All</button><button data-f="caught">Caught</button><button data-f="missing">Missing</button>
+      </div>
+      <button class="btn sm" id="transferAll">Transfer dupes</button>
+    </div>
+    <div class="card detail" id="detail" hidden></div>
+    <div class="dexgrid" id="dexgrid"></div>
+  </section>
+
+  <!-- STORE -->
+  <section class="tab" id="tab-store" hidden>
+    <div class="toast" id="storeToast" hidden></div>
+    <div class="list" id="storeList"></div>
+    <p class="muted small center">Earn coins by catching (rarer = more), Excellent throws, new {{dex}} entries, daily streaks and transferring duplicates.</p>
+  </section>
+
+  <!-- BAG -->
+  <section class="tab" id="tab-bag" hidden>
+    <div class="toast" id="bagToast" hidden></div>
+    <div class="list" id="bagList"></div>
+    <p class="muted small center">{{bagHint}}</p>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="tab" id="tab-settings" hidden>
+    <div class="card settings">
+      <label class="line"><input type="checkbox" id="sound"> Sound effects</label>
+      <label class="line">Sprites
+        <select id="art"></select>
+      </label>
+    </div>
+    <div class="card">
+      <h3>How often they show up</h3>
+      <select id="pace"></select>
+    </div>
+    <div class="card">
+      <h3>Backup</h3>
+      <p class="muted small">Your progress lives in this browser only. Removing the extension deletes it, so download a backup first.</p>
+      <div class="devrow">
+        <button class="btn sm ok" id="exportBtn">Download backup</button>
+        <button class="btn sm" id="importBtn">Restore from file…</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+      <div class="small" id="backupMsg"></div>
+    </div>
+    <div class="card">
+      <h3>Snooze spawns</h3>
+      <div class="snoozeState" id="snoozeState"></div>
+      <div class="devrow">
+        <button class="btn sm" data-snooze="60">1 hour</button>
+        <button class="btn sm" data-snooze="180">3 hours</button>
+        <button class="btn sm" data-snooze="tomorrow">Until tomorrow 8am</button>
+        <button class="btn sm ok" data-snooze="0" id="resume">Resume</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Blocked sites</h3>
+      <div class="devrow" id="thisSite"></div>
+      <ul class="blocked" id="blocked"></ul>
+      <p class="muted small">No spawns ever appear on these sites (subdomains included).</p>
+    </div>
+    <div class="card devtools" id="devtools" hidden>
+      <h3>Dev tools</h3>
+      <div class="devrow">
+        <select id="tier">
+          <option value="">Random tier</option>
+        </select>
+        <button class="btn" id="spawnNow">Spawn now</button>
+      </div>
+      <div class="devrow">
+        <button class="btn sm" data-op="coins">+500 coins</button>
+        <button class="btn sm" data-op="balls">+balls &amp; berries</button>
+        <button class="btn sm" data-op="items">+buff items</button>
+        <button class="btn sm" data-op="level">+5 levels</button>
+        <button class="btn sm" data-op="dex">+9 dex entries</button>
+        <button class="btn sm" data-op="empty">Empty bag</button>
+        <button class="btn sm warn" data-op="reset">Reset save</button>
+      </div>
+      <p class="muted small" id="spawnMsg">"Spawn now" puts a {{creature}} on the tab behind this popup right away.</p>
+    </div>
+  </section>
+
+  <footer class="muted small">{{footer}}</footer>
+</main>
+<script type="module" src="popup.js"></script>
+</body>
+</html>
