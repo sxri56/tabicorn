@@ -95,6 +95,20 @@ export const LURE_GAP_MS = [60e3, 3 * 60e3];
 export const ROUTE_MS = 20 * 60e3;              // one route run
 export const ROUTE_GAP_MS = [30e3, 90e3];        // spawns every 30-90s while on a route
 export const ROUTES = PACK.routes || [];
+// Progressive unlocks: the first `routesOpen` routes (pack order) start open; each stamped route opens the next one.
+export const routesUnlocked = (stamps) => Math.min(ROUTES.length, (PACK.routesOpen ?? ROUTES.length) + ROUTES.filter((r) => stamps?.[r.id]).length);
+export const routeUnlocked = (stamps, id) => { const i = ROUTES.findIndex((r) => r.id === id); return i >= 0 && i < routesUnlocked(stamps); };
+// Signing a route's whole D-A group earns a one-time stamp. Packs can override the reward.
+// Habitats + secrets (see the pack). Hosts match exactly or as a parent domain (x.com matches m.x.com).
+export const HABITATS = PACK.habitats || [];
+export const HABITAT_CHANCE = PACK.habitatChance ?? 0.6;
+export const SECRETS = PACK.secrets || [];
+export const SECRET_REWARD = PACK.secretReward || { coins: 150 };
+export const HABITAT_BONUS = 0.5;
+export const PAGE_TRAITS = PACK.pageTraits || {};
+export const TRAIT_ONLY = new Set(PACK.traitOnly || []);   // never picked at random or on routes
+export const CHAR_FLEE = PACK.charFlee || {}; // +50% coins for a catch on home turf
+export const ROUTE_STAMP_REWARD = PACK.routeStampReward || { coins: 500, b3: 3 };
 export const TRANSFER_COINS = 3;
 
 // Collection milestones: scaled to the pack's creature count. Titles come from the pack.

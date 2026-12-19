@@ -41,6 +41,7 @@ const coins0 = st.save.coins;
 await msg({ type: "debug", op: "balls" });
 let completed = 0;
 for (let i = 0; i < 8 && completed === 0; i++) {
+  await msg({ type: "debug", op: "balls" }); // a fresh Golden Ticket every round, so each throw lands
   await msg({ type: "spawnHere", tier: "rare" }); await page.bringToFront();
   await page.locator(".mon-btn").waitFor({ timeout: 6000 }); await page.locator(".mon-btn").click(); await page.locator(".panel").waitFor(); await page.waitForTimeout(500);
   await page.keyboard.press("5"); await page.keyboard.press("4"); await throwAt(0.02);

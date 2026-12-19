@@ -26,7 +26,10 @@
     "build:example": "node build.mjs --pack=example",
     "build:startup": "node build.mjs --pack=startup",
     "media": "node scripts/demo-media.mjs",
-    "release": "node build.mjs --store"
+    "release": "node build.mjs --store",
+    "test:routes": "node test/e2e-routes.mjs",
+    "test:habitats": "node test/e2e-habitats.mjs",
+    "test:traits": "node test/e2e-traits.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -1,4 +1,4 @@
-import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS } from "./data.js";
+import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 const ORIGINS = ["http://*/*", "https://*/*"];
@@ -24,6 +24,7 @@ function fmtWait(ms) {
 
 let st = null, tab = welcome ? "trainer" : (localStorage.getItem("pkbTab") || "trainer");
 let dexFilter = "all", selected = null, currentHost = "";
+const openRegions = new Set();
 
 // ---------- tabs ----------
 function showTab(t) {
@@ -102,7 +103,7 @@ function renderTrainer(s) {
   } else ms.append(el("div", null, "All milestones reached. Collection complete!"));
   const t = s.stats, kv = $("kv"); kv.textContent = "";
   const acc = t.throws ? Math.round((100 * t.excellent) / t.throws) : 0;
-  for (const [k, v] of [[`${PACK.creatures[0].toUpperCase()}${PACK.creatures.slice(1)} spotted`, t.spawns], ["Encounters", t.engaged], ["Throws", t.throws], ["Excellent throws", `${t.excellent} (${acc}%)`], ["Fled", t.fled], ["Ran away", t.ran], ["Ignored", t.missed], ["Berries fed", t.berries], ["Transferred", t.transferred], ["Best streak", t.bestStreak + " days"], ["Coins earned", t.coinsEarned.toLocaleString()], ["Coins spent", t.coinsSpent.toLocaleString()]]) {
+  for (const [k, v] of [[`${PACK.creatures[0].toUpperCase()}${PACK.creatures.slice(1)} spotted`, t.spawns], ["Encounters", t.engaged], ["Throws", t.throws], ["Excellent throws", `${t.excellent} (${acc}%)`], ["Fled", t.fled], ["Ran away", t.ran], ["Ignored", t.missed], [`${PACK.treatWord[0].toUpperCase()}${PACK.treatWord.slice(1)} used`, t.berries], ["Transferred", t.transferred], ["Best streak", t.bestStreak + " days"], ...(ROUTES.length ? [["Route stamps", `${Object.keys(s.stamps || {}).length}/${ROUTES.length}`]] : []), ...(SECRETS.length ? [["Secrets found", `${Object.keys(s.secrets || {}).length}/${SECRETS.length}`]] : []), ["Coins earned", t.coinsEarned.toLocaleString()], ["Coins spent", t.coinsSpent.toLocaleString()]]) {
     kv.append(el("dt", null, k), el("dd", null, String(v)));
   }
 }
@@ -110,15 +111,37 @@ function renderRoutes() {
   const card = $("routeCard"), box = $("routes"); if (!card) return;
   card.hidden = !ROUTES.length; box.textContent = "";
   const on = st.route;
-  for (const r of ROUTES) {
-    const active = on && on.id === r.id;
-    const row = el("div", "route" + (active ? " on" : ""));
-    const info = el("div", "info");
-    info.append(el("div", "dname", r.name), el("div", "small muted", r.blurb));
-    if (active) info.append(el("div", "small", null, { "data-routetimer": "1" }));
-    const btn = el("button", "btn sm" + (active ? " warn" : " ok"), active ? "End" : on ? "Switch" : "Start");
-    btn.addEventListener("click", async () => { await send({ type: "route", id: active ? null : r.id }); refresh(); });
-    row.append(info, btn); box.append(row);
+  // group by region (pack order), each a collapsible section; the one with the active route starts open
+  const regions = [...new Set([...(PACK.routeRegions || []), ...ROUTES.map((r) => r.region || "Routes")])].filter((g) => ROUTES.some((r) => (r.region || "Routes") === g));
+  for (const g of regions) {
+    const rs = ROUTES.filter((r) => (r.region || "Routes") === g);
+    const sec = el("details", "region"); sec.dataset.region = g;
+    sec.open = regions.length === 1 || (on ? rs.some((r) => r.id === on.id) : openRegions.has(g));
+    sec.addEventListener("toggle", () => { sec.open ? openRegions.add(g) : openRegions.delete(g); });
+    const stamped = rs.filter((r) => st.save.stamps?.[r.id]).length;
+    sec.append(el("summary", null, `${g} · ${rs.length} routes · ${stamped}/${rs.length} stamped`));
+    for (const r of rs) {
+      const active = on && on.id === r.id;
+      if (!routeUnlocked(st.save.stamps, r.id)) {
+        const need = ROUTES.findIndex((x) => x.id === r.id) - routesUnlocked(st.save.stamps) + 1;
+        const lrow = el("div", "route locked"), li = el("div", "info");
+        li.append(el("div", "dname", `${r.name} `), el("div", "small muted", need === 1 ? "Locked. Stamp 1 more route to open it." : `Locked. Stamp ${need} more routes to open it.`));
+        li.firstChild.append(el("span", "small muted", "LOCKED"));
+        const lb = el("button", "btn sm", "Locked"); lb.disabled = true;
+        lrow.append(li, lb); sec.append(lrow); continue;
+      }
+      const row = el("div", "route" + (active ? " on" : ""));
+      const info = el("div", "info");
+      const got = r.ids.filter((id) => st.save.dex[id]?.c > 0).length;
+      info.append(el("div", "dname", `${r.name} `), el("div", "small muted", r.blurb));
+      const st_ = st.save.stamps?.[r.id];
+      info.firstChild.append(el("span", st_ ? "small stamp" : "small muted", st_ ? "★ STAMPED" : `${got}/${r.ids.length} signed`));
+      if (active) info.append(el("div", "small", null, { "data-routetimer": "1" }));
+      const btn = el("button", "btn sm" + (active ? " warn" : " ok"), active ? "End" : on ? "Switch" : "Start");
+      btn.addEventListener("click", async () => { await send({ type: "route", id: active ? null : r.id }); refresh(); });
+      row.append(info, btn); sec.append(row);
+    }
+    box.append(sec);
   }
   if (!on) box.append(el("div", "small muted", `Start a route for ${Math.round(ROUTE_MS / 60e3)} min of faster spawns from that area.`));
   tickRoute();
@@ -187,16 +210,24 @@ function renderDex(s) {
   $("transferAll").textContent = dupes ? `Transfer ${dupes} dupes (+${dupes * TRANSFER_COINS}¢)` : "No dupes";
   $("transferAll").disabled = !dupes;
   const g = $("dexgrid"); g.textContent = "";
-  for (let id = 1; id <= TOTAL; id++) {
+  // grouped by rarity, lowest tier first, each tier with a header and its caught count
+  for (const t of TIER_ORDER) {
+    const ids = [...TIERS[t].ids].sort((a, b) => a - b);
+    const shown = ids.filter((id) => { const got = s.dex[id]?.c > 0; return !(dexFilter === "caught" && !got) && !(dexFilter === "missing" && got); });
+    if (!shown.length) continue;
+    const hd = el("div", "tierhead");
+    const tb = el("span", "badge", TIERS[t].label); tb.style.background = TIERS[t].color;
+    hd.append(tb, el("span", "small muted", `${ids.filter((id) => s.dex[id]?.c > 0).length}/${ids.length}`));
+    g.append(hd);
+  for (const id of shown) {
     const d = s.dex[id], got = d && d.c > 0;
-    if (dexFilter === "caught" && !got) continue;
-    if (dexFilter === "missing" && got) continue;
     const tile = el("button", "tile" + (got ? " got" : "") + (selected === id ? " sel" : ""), null, { title: got ? NAMES[id] : `#${pad3(id)} ???` });
     tile.append(img(`sprites/${s.settings.art}/${id}.png`, "mon"), el("span", "num", "#" + pad3(id)));
     if (got && d.c > 1) tile.append(el("span", "cnt", "×" + d.c));
     if (got && d.s) tile.append(el("span", "star", "★"));
     tile.addEventListener("click", () => { selected = selected === id ? null : id; renderDex(st.save); });
     g.append(tile);
+  }
   }
   const det = $("detail");
   det.hidden = !selected;

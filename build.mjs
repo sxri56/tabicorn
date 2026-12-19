@@ -65,6 +65,10 @@ const html = readFileSync("src/popup.html", "utf8").replace(/\{\{(\w+)\}\}/g, (_
 writeFileSync(`${out}/popup.html`, html);
 cpSync("src/popup.css", `${out}/popup.css`);
 for (const d of ["sprites", "items", "icons"]) cpSync(`${packDir}/assets/${d}`, `${out}/${d}`, { recursive: true });
+// every character needs a sprite in every art set, or its spawn fails at runtime
+const missing = Object.keys(PACK.spriteSets || { main: 1 }).flatMap((set) =>
+  NAMES.slice(1).map((_, i) => `sprites/${set}/${i + 1}.png`).filter((f) => !existsSync(`${packDir}/assets/${f}`)));
+if (missing.length) { console.error(`\n✋ Missing sprites: ${missing.join(", ")}`); process.exit(1); }
 
 const sz = (f) => { const b = readFileSync(`${out}/${f}`); return `${f.padEnd(10)} ${String(b.length).padStart(6)} B min  ${String(gzipSync(b).length).padStart(5)} B gz`; };
 console.log(`${out}  (pack: ${packId}${PACK.personalOnly ? ", PERSONAL ONLY" : ""}, ${NAMES.length - 1} creatures)`);

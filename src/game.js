@@ -14,7 +14,7 @@ import { CSS } from "./game.css.js";
 
   let host = null, root = null, dead = false;
   let spawnEl = null, spawnInfo = null, despawnTimer = 0;
-  let ov = null, onKey = null;
+  let ov = null, onKey = null, mo = null;
 
   const send = (m) => {
     try { return chrome.runtime.sendMessage(m).catch(() => { if (!chrome.runtime?.id) destroy(); return null; }); }
@@ -38,6 +38,16 @@ import { CSS } from "./game.css.js";
       catch { root.append(h("style", null, CSS)); }
     }
     document.documentElement.append(host); // re-mount if an SPA wiped it
+    // While something is on screen, put it straight back if the page removes us (aggressive SPAs).
+    // Only watches <html>'s direct children, so the cost is a no-op callback on rare top-level changes.
+    if (!mo) {
+      mo = new MutationObserver(() => {
+        if (dead || host.isConnected || !(spawnEl || ov)) return;
+        document.documentElement.append(host);
+        for (const el of [spawnEl, ov]) if (el) { try { if (!el.matches(":popover-open")) el.showPopover(); } catch {} }
+      });
+      mo.observe(document.documentElement, { childList: true });
+    }
   }
   function showTop(el) { root.append(el); try { el.showPopover(); } catch { el.classList.add("nopop"); } }
   // Cancel every Web Animation in the subtree first: WAAPI animations on removed nodes keep ticking.
@@ -322,7 +332,7 @@ import { CSS } from "./game.css.js";
     mon.animate([{ transform: "scale(0)", filter: "brightness(5)" }, { transform: "scale(1.1)", filter: "brightness(2)", offset: 0.6 }, { transform: "scale(1)", filter: "brightness(1)" }], { duration: RM ? 1 : 500, delay: 120, fill: "backwards" });
     const bob = RM ? null : monWrap.animate([{ transform: "translateY(0)" }, { transform: "translateY(-6px)" }, { transform: "translateY(0)" }], { duration: 1400, iterations: 400, easing: "ease-in-out" });
     if (enc.shiny) burst(fx, scene.clientWidth / 2, 110, 14, ["#fff6a0", "#ffffff", "#ffd84a"], 90, "spark", 900);
-    const intro = [T.appeared(info.name.toUpperCase())];
+    const intro = [r.line ? `${T.appeared(info.name.toUpperCase())} ${r.line}` : T.appeared(info.name.toUpperCase())];
     if (r.gift) intro.push(T.gift(r.gift, BALLS.b1.name));
     if (r.rescue) intro.push(T.rescue(r.rescue));
     const TIP = "Tip: click (or press Space) when the line is in the GOLD middle. Gold = Excellent = best odds.";
@@ -452,15 +462,15 @@ import { CSS } from "./game.css.js";
         if (res.isNew) extra.push(T.newEntry);
         if (res.levelUp) extra.push(`LEVEL UP! You're now Lv ${res.levelUp}!`);
         extra.push(...taskLines(res.tasks));
-        for (const m of res.milestones || []) {
-          const gifts = Object.entries(m.reward).map(([k, v]) => k === "coins" ? `${v} coins` : `${v} ${ITEMS[k].name}${v > 1 ? "s" : ""}`).join(", ");
-          extra.push(`MILESTONE! ${m.at} ${PACK.creatures}: "${m.title}". Got ${gifts}!`);
-        }
+        const giftText = (rw) => Object.entries(rw).map(([k, v]) => k === "coins" ? `${v} coins` : `${v} ${ITEMS[k].name}${v > 1 ? "s" : ""}`).join(", ");
+        for (const m of res.milestones || []) extra.push(`MILESTONE! ${m.at} ${PACK.creatures}: "${m.title}". Got ${giftText(m.reward)}!`);
+        if (res.secret) extra.push(`${T.secretFound ? T.secretFound(res.secret.found, res.secret.total) : `SECRET FOUND! (${res.secret.found}/${res.secret.total})`} Got ${giftText(res.secret.reward)}!`);
+        for (const r of res.stamps || []) extra.push(`ROUTE STAMP! You signed all of ${r.name}. Got ${giftText(r.reward)}!`);
         await sleep(700);
         await say(`${lines}   +${res.xp} XP`);
         for (const x of extra) {
           await sleep(900);
-          if (x.startsWith("LEVEL") || x.startsWith("MILESTONE") || x.startsWith("TASK")) { sfx("levelup"); burst(fx, scene.clientWidth / 2, 60, 16, ["#ffe050", "#78d0ff", "#ff7aa8"], 110, "star", 1100); }
+          if (x.startsWith("LEVEL") || x.startsWith("MILESTONE") || x.startsWith("ROUTE") || x.startsWith("SECRET") || x.startsWith("TASK")) { sfx("levelup"); burst(fx, scene.clientWidth / 2, 60, 16, ["#ffe050", "#78d0ff", "#ff7aa8"], 110, "star", 1100); }
           await say(x);
         }
         return endWith(0, true);
@@ -519,7 +529,7 @@ import { CSS } from "./game.css.js";
   }
 
   function destroy() {
-    dead = true; clearTimeout(despawnTimer);
+    dead = true; clearTimeout(despawnTimer); mo?.disconnect();
     if (onKey) removeEventListener("keydown", onKey, true);
     try { host?.remove(); } catch {}
     if (ac) { try { ac.close(); } catch {} }

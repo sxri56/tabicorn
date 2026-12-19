@@ -2,7 +2,7 @@
 // Content scripts + popup send intents; this file validates, rolls RNG, commits.
 import {
   NAMES, TIERS, TIER_ORDER, TIER_OF, TIER_LOW, TIER_TOP, RARE_PLUS, LEGEND_TIERS, BALLS, BALL_ORDER, THROW_BY_Q, ECON, xpForLevel,
-  BERRIES, BERRY_ORDER, ITEMS, ITEM_ORDER, STORE, BUFF_MS, LURE_GAP_MS, ROUTE_MS, ROUTE_GAP_MS, ROUTES, TRANSFER_COINS, MILESTONES, DEFAULT_BLOCKED, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, TASK_POOL, TUTORIAL_ENCOUNTERS,
+  BERRIES, BERRY_ORDER, ITEMS, ITEM_ORDER, STORE, BUFF_MS, LURE_GAP_MS, ROUTE_MS, ROUTE_GAP_MS, ROUTES, routeUnlocked, ROUTE_STAMP_REWARD, HABITATS, HABITAT_CHANCE, SECRETS, SECRET_REWARD, HABITAT_BONUS, PAGE_TRAITS, TRAIT_ONLY, CHAR_FLEE, TRANSFER_COINS, MILESTONES, DEFAULT_BLOCKED, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, TASK_POOL, TUTORIAL_ENCOUNTERS,
 } from "./data.js";
 
 const DEV = __DEV__;
@@ -13,6 +13,9 @@ const BUDDY_ID = "pkb-buddy";
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const pathOf = (url) => { try { return new URL(url).pathname; } catch { return "/"; } };
+const hostIn = (host, list) => list.some((d) => host === d || host.endsWith("." + d));
+const inHours = (h, w) => !w || (w[0] <= w[1] ? h >= w[0] && h < w[1] : h >= w[0] || h < w[1]);
 const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const isBlocked = (host, list) => !!host && list.some((h) => host === h || host.endsWith("." + h));
 
@@ -58,6 +61,10 @@ function migrate(s) {
   if (s.v < 5) { s.settings.pace ??= "normal"; s.tasks ??= { day: null, list: [] }; }
   for (const k of ITEM_ORDER) s.inv[k] ??= 0;
   if (!s.route || !ROUTES.some((r) => r.id === s.route.id)) s.route = null;
+  s.secrets ??= {};                                                  // secretId -> when it was found
+  for (const id of Object.keys(s.secrets)) if (!SECRETS.some((x) => x.id === id)) delete s.secrets[id];
+  s.stamps ??= {};                                                   // routeId -> when it was stamped
+  for (const id of Object.keys(s.stamps)) if (!ROUTES.some((r) => r.id === id)) delete s.stamps[id];
   if (!SPRITE_SETS[s.settings.art]) s.settings.art = PACK.defaultSet;
   if (!PACES[s.settings.pace]) s.settings.pace = "normal";
   // drop dex entries / buddy that don't exist in this pack
@@ -210,17 +217,58 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 });
 
 // ---------- game logic ----------
-function rollTier() {
-  let r = Math.random(), a = 0;
-  for (const t of TIER_ORDER) { a += TIERS[t].weight; if (r < a) return t; }
+// Tier odds. No route: the pack's global weights. On a route: the pack's routeOdds for D-A style tiers
+// (only tiers the route actually has), legend tiers keep their global weight and come from the global pool.
+function tierWeights(route) {
+  return TIER_ORDER.map((t) => {
+    if (!route || LEGEND_TIERS.includes(t)) return [t, TIERS[t].weight];
+    return [t, route.ids.some((id) => TIER_OF[id] === t) ? (PACK.routeOdds?.[t] ?? TIERS[t].weight) : 0];
+  });
+}
+function rollTier(route = null) {
+  const w = tierWeights(route), total = w.reduce((a, [, x]) => a + x, 0);
+  let r = Math.random() * total, a = 0;
+  for (const [t, x] of w) { a += x; if (r < a) return t; }
   return TIER_LOW;
 }
 function tierInfo(t) { const { label, color, speed } = TIERS[t]; return { label, color, speed }; }
 const totalBalls = (inv) => BALL_ORDER.reduce((n, b) => n + (inv[b] || 0), 0);
 const uniqueCount = (s) => Object.values(s.dex).filter((d) => d.c > 0).length;
 function nextGap(s, n) { return routeOn(s, n) ? rand(...ROUTE_GAP_MS) : buffOn(s, "lure", n) ? rand(...LURE_GAP_MS) : rand(...PACES[s.settings.pace].gapMs); }
-// On a route: pick from the route's pool for the rolled tier (fall back to the full tier if the route has none).
-function pickPid(s, n, tier) { const r = routeOn(s, n); const pool = r ? r.ids.filter((id) => TIER_OF[id] === tier) : []; return pick(pool.length ? pool : TIERS[tier].ids); }
+// On a route: D-A come only from the route's own group; legend tiers come from the global pool.
+// (A forced dev tier the route lacks falls back to the global pool.)
+function pickPid(s, n, tier) {
+  const r = routeOn(s, n);
+  const pool = r && !LEGEND_TIERS.includes(tier) ? r.ids.filter((id) => TIER_OF[id] === tier) : [];
+  return pick(pool.length ? pool : randomPool(tier));
+}
+const randomPool = (tier) => { const ids = TIERS[tier].ids.filter((id) => !TRAIT_ONLY.has(id)); return ids.length ? ids : TIERS[tier].ids; };
+// What spawns on this page. A running route is strict (its group + global legends only).
+// With no route: an undiscovered secret for this page/time wins; otherwise the tier is rolled as usual and,
+// if the site is a habitat with someone of that tier, they show up HABITAT_CHANCE of the time.
+function chooseSpawn(s, n, url, traits = {}) {
+  const route = routeOn(s, n);
+  let host = hostOf(url), path = pathOf(url), hour = new Date(n).getHours();
+  if (DEV && s.debugHost) ({ host, path = "/", hour = hour, traits = traits } = s.debugHost);
+  if (!route && s.stats.spawns > 0) {
+    const sec = SECRETS.find((x) => !s.secrets[x.id] && TIER_OF[x.pid] && hostIn(host, x.hosts) && (!x.path || new RegExp(x.path).test(path)) && inHours(hour, x.hours));
+    if (sec) return { pid: sec.pid, secret: sec.id, line: sec.line };
+  }
+  const tier = s.stats.spawns === 0 ? TIER_LOW : rollTier(route);
+  const traitPick = (key) => {
+    const tr = PAGE_TRAITS[key]; if (!tr || !traits[key] || !(Math.random() < (tr.chance ?? 1))) return null;
+    const pool = tr.ids.length === 1 ? tr.ids : tr.ids.filter((id) => TIER_OF[id] === tier);
+    return pool.length ? { pid: pick(pool), habitat: !!tr.bonus, line: tr.line } : null;
+  };
+  if (!route && s.stats.spawns > 0) { const t = traitPick("notFound") || traitPick("paywall"); if (t) return t; }
+  if (!route && !LEGEND_TIERS.includes(tier)) {
+    const h = HABITATS.find((x) => hostIn(host, x.hosts));
+    const pool = h ? h.ids.filter((id) => TIER_OF[id] === tier) : [];
+    if (pool.length && Math.random() < HABITAT_CHANCE) return { pid: pick(pool), habitat: true, line: h.line };
+    if (s.stats.spawns > 0) { const t = traitPick("dark"); if (t) return t; }
+  }
+  return { pid: pickPid(s, n, tier) };
+}
 
 // ---------- daily tasks ----------
 function seeded(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296); }
@@ -255,15 +303,43 @@ function checkMilestones(s) {
   for (const m of MILESTONES) if (u >= m.at && !s.milestones.includes(m.at)) { s.milestones.push(m.at); grant(s, m.reward); ms.push(m); }
   return ms;
 }
+// Route stamps: every D-A member of a route signed (legends never count toward a route).
+function checkStamps(s) {
+  const out = [];
+  for (const r of ROUTES) {
+    if (s.stamps[r.id] || !r.ids.length || !r.ids.every((id) => s.dex[id]?.c > 0)) continue;
+    s.stamps[r.id] = Date.now(); grant(s, ROUTE_STAMP_REWARD); out.push({ id: r.id, name: r.name, reward: ROUTE_STAMP_REWARD });
+  }
+  return out;
+}
 function grant(s, reward) {
   for (const [k, v] of Object.entries(reward)) {
     if (k === "coins") { s.coins += v; s.stats.coinsEarned += v; } else s.inv[k] = (s.inv[k] || 0) + v;
   }
 }
 
+// Looks at the page once, only when a spawn is due: background darkness, 404-ness, paywall markers.
+function detectTraits() {
+  const lum = (c) => { const m = (c || "").match(/[\d.]+/g); if (!m || m.length < 3) return null; const [r, g, b, a = 1] = m.map(Number); return a < 0.5 ? null : (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+  let el = document.elementFromPoint(innerWidth / 2, innerHeight / 2), bg = null;
+  while (el && bg == null) { bg = lum(getComputedStyle(el).backgroundColor); el = el.parentElement; }
+  bg ??= lum(getComputedStyle(document.body || document.documentElement).backgroundColor) ?? lum(getComputedStyle(document.documentElement).backgroundColor) ?? 1;
+  const head = `${document.title} | ${document.querySelector("h1")?.textContent || ""}`.slice(0, 300);
+  const notFound = /\b404\b|page not found|^\s*not found\b|page (doesn['’]t|does not) exist|(couldn['’]t|can['’]t|cannot) find (that|this|the) page/i.test(head);
+  const wall = document.querySelector('[class*="paywall" i],[id*="paywall" i],[class*="regwall" i],[data-testid*="paywall" i]');
+  const text = (document.body?.textContent || "").slice(0, 300000);
+  const paywall = !!(wall && wall.getClientRects().length) || /(subscribe|sign in|log in|create a free account) to (continue|keep) reading|you['’]ve reached your (free )?(article )?limit|(this|the) (article|story) is (only )?(available )?(for|to) (subscribers|members)|already a subscriber\?/i.test(text);
+  return { dark: bg < 0.25, notFound, paywall };
+}
+async function pageTraits(tabId) {
+  try { const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: detectTraits }); return r?.result || {}; } catch { return {}; }
+}
+
 async function claim(msg, sender) {
   const tabId = sender.tab?.id;
   if (tabId == null) return { wait: true };
+  const pre = await load(), due = clock(pre) >= pre.nextSpawnAt - 500 && clock(pre) >= pre.snoozeUntil && !routeOn(pre, clock(pre));
+  const traits = due ? await pageTraits(tabId) : {};
   const r = await mutate(async (s) => {
     const n = clock(s);
     if (n < s.snoozeUntil) return { wait: true };
@@ -272,11 +348,11 @@ async function claim(msg, sender) {
     if (e && !e.done && n < e.expiresAt) return { wait: true };
     if (n < s.nextSpawnAt - 500) return { wait: true };
     s.nextSpawnAt = n + nextGap(s, n);
-    const tier = (DEV && TIERS[s.debugTier] && s.debugTier) || (s.stats.spawns === 0 ? TIER_LOW : rollTier()); // first-ever spawn: easy common
-    s.debugTier = null; // forced tier applies to one spawn only
-    let pid = pickPid(s, n, tier);
-    if (DEV && s.debugPid && TIER_OF[s.debugPid]) { pid = s.debugPid; s.debugPid = null; }
-    const enc = { id: crypto.randomUUID(), pid, tier: TIER_OF[pid], shiny: Math.random() < ECON.shinyChance, tabId, spawnedAt: n, expiresAt: n + ECON.despawnMs, engaged: false, done: false, misses: 0, breakouts: 0 };
+    const forced = DEV && (TIERS[s.debugTier] || TIER_OF[s.debugPid]);
+    let { pid, habitat, secret, line } = forced ? {} : chooseSpawn(s, n, sender.url, traits);
+    if (forced) { const tier = TIERS[s.debugTier] ? s.debugTier : TIER_LOW; pid = TIER_OF[s.debugPid] ? +s.debugPid : pickPid(s, n, tier); }
+    s.debugTier = null; s.debugPid = null; // forced spawns apply once
+    const enc = { id: crypto.randomUUID(), pid, tier: TIER_OF[pid], habitat: !!habitat, secret: secret || null, line: line || null, shiny: Math.random() < ECON.shinyChance, tabId, spawnedAt: n, expiresAt: n + ECON.despawnMs, engaged: false, done: false, misses: 0, breakouts: 0 };
     s.stats.spawns++;
     await setEnc(enc);
     return { enc, settings: { muted: s.settings.muted, art: s.settings.art } };
@@ -320,6 +396,8 @@ function sanitize(src, cur, n) {
   if (PACES[src.settings?.pace]) out.settings.pace = src.settings.pace;
   if (Array.isArray(src.settings?.blocked)) out.settings.blocked = [...new Set(src.settings.blocked.filter((h) => typeof h === "string" && /^([a-z0-9-]+\.)*[a-z0-9-]+$/.test(h)).slice(0, 300))];
   out.recent = (Array.isArray(src.recent) ? src.recent : []).filter((r) => out.dex[r?.pid]).slice(0, 12).map((r) => ({ pid: +r.pid, shiny: !!r.shiny, ts: num(r.ts, n) }));
+  out.secrets = Object.fromEntries(Object.entries(src.secrets && typeof src.secrets === "object" ? src.secrets : {}).filter(([k]) => SECRETS.some((x) => x.id === k)).map(([k, v]) => [k, num(v, n)]));
+  out.stamps = Object.fromEntries(Object.entries(src.stamps && typeof src.stamps === "object" ? src.stamps : {}).filter(([k]) => ROUTES.some((r) => r.id === k)).map(([k, v]) => [k, num(v, n)]));
   out.milestones = (Array.isArray(src.milestones) ? src.milestones : []).map((x) => int(x, 0, 1e6)).filter((x) => MILESTONES.some((m) => m.at === x));
   const b = src.buddy || {};
   if (out.dex[b.pid]) Object.assign(out.buddy, { pid: +b.pid, shiny: !!b.shiny && out.dex[b.pid].s > 0, hidden: !!b.hidden, pos: b.pos && { x: Math.min(1, Math.max(0, num(b.pos.x, 1))), y: Math.min(1, Math.max(0, num(b.pos.y, 1))) }, earned: int(b.earned, 0, 1e9) });
@@ -424,15 +502,15 @@ async function fixTab() {
   catch (e) { return { error: String(e?.message || e) }; }
 }
 // Dev: put a spawn on the active tab right now, skipping focus/typing checks, and report any failure.
-async function spawnHere({ tier }) {
+async function spawnHere({ tier, pid: wantPid }) {
   const d = await diagnose();
   if (d.status !== "ok" && d.status !== "no-loader" && d.status !== "snoozed") return { error: d.status, diag: d };
   const tab = await activeTab();
   await clearEnc();
   const r = await mutate(async (s) => {
     const n = clock(s);
-    const t = TIERS[tier] ? tier : rollTier();
-    const pid = pick(TIERS[t].ids);
+    const t = DEV && TIER_OF[wantPid] ? TIER_OF[wantPid] : TIERS[tier] ? tier : rollTier();
+    const pid = DEV && TIER_OF[wantPid] ? +wantPid : pick(randomPool(t));
     const enc = { id: crypto.randomUUID(), pid, tier: t, shiny: Math.random() < ECON.shinyChance, tabId: tab.id, spawnedAt: n, expiresAt: n + ECON.despawnMs, engaged: false, done: false, misses: 0, breakouts: 0 };
     s.stats.spawns++;
     await setEnc(enc);
@@ -467,7 +545,7 @@ async function engage({ encId }, sender) {
     // Daily gift: ≥20h since the last one. A clock rolled back simply gets nothing.
     if (n - s.lastGiftMs >= ECON.dailyGiftMinGapMs) { s.lastGiftMs = n; s.inv.b1 += ECON.dailyGiftBalls; gift = ECON.dailyGiftBalls; }
     if (totalBalls(s.inv) === 0) { s.inv.b1 += ECON.rescueBalls; rescue = ECON.rescueBalls; }
-    return { inv: { ...s.inv }, gift, rescue, coins: s.coins, level: s.level, misses: e.misses, boost: buffLeft(s, "boost", n), tutorial };
+    return { inv: { ...s.inv }, gift, rescue, coins: s.coins, level: s.level, misses: e.misses, boost: buffLeft(s, "boost", n), tutorial, line: e.line, habitat: e.habitat };
   });
   if (!out.gone) out.sprites = await itemSprites([...BALL_ORDER, ...BERRY_ORDER, "boost"]);
   return out;
@@ -513,6 +591,7 @@ async function doThrow({ encId, ball, q, berry }, sender) {
         const sc = Math.min(ECON.streakCoinsCap, st.streak * ECON.streakCoinsPerDay);
         coins += sc; lines.push([`Day ${st.streak} streak`, sc]);
       }
+      if (e.habitat) { const hb = Math.round(coins * HABITAT_BONUS); coins += hb; lines.push([PACK.text.habitatBonus || "Habitat bonus", hb]); }
       const boost = buffOn(s, "boost", n);
       if (boost) { lines.push([ITEMS.boost.name, coins]); coins *= 2; xp *= 2; }
       s.coins += coins; st.coinsEarned += coins; st.caught++;
@@ -521,15 +600,21 @@ async function doThrow({ encId, ball, q, berry }, sender) {
       while (s.level < ECON.maxLevel && s.xp >= xpForLevel(s.level)) { s.xp -= xpForLevel(s.level); s.level++; }
       // collection milestones (unique species)
       const ms = isNew ? checkMilestones(s) : [];
+      let secret = null;
+      if (e.secret && !s.secrets[e.secret] && SECRETS.some((x) => x.id === e.secret)) {
+        s.secrets[e.secret] = n; grant(s, SECRET_REWARD);
+        secret = { id: e.secret, found: Object.keys(s.secrets).length, total: SECRETS.length, reward: SECRET_REWARD };
+      }
+      const stamps = checkStamps(s); // any catch, so groups finished before stamps existed still pay out
       const tasks = taskEvents(s, n, { ...ev, catch: 1, rare: RARE_PLUS.includes(e.tier) ? 1 : 0, new: isNew ? 1 : 0, firstball: e.hits === 1 && !e.misses ? 1 : 0 });
       s.recent.unshift({ pid: e.pid, shiny: e.shiny, ts: n }); s.recent.length = Math.min(s.recent.length, 12);
-      return { result: "caught", shakes: 3, coins, lines, xp, boost, isNew, levelUp: s.level > startLv ? s.level : 0, milestones: ms, tasks, inv: { ...s.inv }, total: s.coins };
+      return { result: "caught", shakes: 3, coins, lines, xp, boost, isNew, levelUp: s.level > startLv ? s.level : 0, milestones: ms, stamps, secret, tasks, inv: { ...s.inv }, total: s.coins };
     }
     const margin = (roll - p) / (1 - p);
     const shakes = margin < 0.25 ? 3 : margin < 0.6 ? 2 : 1;
     e.breakouts++;
     const tasks = taskEvents(s, n, ev);
-    const fleeP = (e.tier === TIER_TOP && e.breakouts === 1) || e.tutorial ? 0 : t.flee;
+    const fleeP = (e.tier === TIER_TOP && e.breakouts === 1) || e.tutorial ? 0 : (CHAR_FLEE[e.pid] ?? t.flee);
     if (Math.random() < fleeP) {
       e.done = true; await clearEnc(); s.stats.fled++;
       return { result: "fled", shakes, tasks, inv: { ...s.inv } };
@@ -605,6 +690,7 @@ async function setRoute({ id }) {
     const n = clock(s);
     if (!id) { s.route = null; s.nextSpawnAt = Math.max(s.nextSpawnAt, n + rand(...ROUTE_GAP_MS)); return { ok: true }; }
     if (!ROUTES.some((r) => r.id === id)) return { error: "Unknown route" };
+    if (!routeUnlocked(s.stamps, id)) return { error: "Route locked. Stamp another route to open it." };
     s.route = { id, at: n, until: n + ROUTE_MS };
     if (n >= s.snoozeUntil) s.nextSpawnAt = Math.min(s.nextSpawnAt, n + rand(10e3, 30e3));
     return { ok: true, until: s.route.until };
@@ -681,6 +767,19 @@ async function debug(msg) {
     checkMilestones(s);
     return { ok: true };
   });
+  if (msg.op === "sample") return mutate((s) => { // roll n spawns without spawning anything (route/odds testing)
+    const n = Date.now(), out = { tiers: {}, pids: {} };
+    for (let i = 0; i < (msg.n || 1000); i++) { const t = rollTier(routeOn(s, n)), pid = pickPid(s, n, t); out.tiers[t] = (out.tiers[t] || 0) + 1; out.pids[pid] = (out.pids[pid] || 0) + 1; }
+    out.tierOf = Object.fromEntries(Object.keys(out.pids).map((p) => [p, TIER_OF[p]]));
+    return out;
+  });
+  if (msg.op === "fakeHost") return mutate((s) => { s.debugHost = msg.host ? { host: msg.host, path: msg.path || "/", ...(msg.hour != null ? { hour: msg.hour } : {}), ...(msg.traits ? { traits: msg.traits } : {}) } : null; return { ok: true }; });
+  if (msg.op === "choose") return mutate((s) => { const n = Date.now(), out = { pids: {}, habitat: 0, secret: {} }; s.stats.spawns ||= 1;
+    for (let i = 0; i < (msg.n || 1000); i++) { const c = chooseSpawn(s, n, msg.url || "https://example.com/", msg.traits || {}); out.pids[c.pid] = (out.pids[c.pid] || 0) + 1; if (c.habitat) out.habitat++; if (c.secret) out.secret[c.secret] = (out.secret[c.secret] || 0) + 1; }
+    return out; });
+  if (msg.op === "traits") { const [t] = await chrome.tabs.query({ url: msg.url }); return t ? pageTraits(t.id) : { error: "no tab" }; }
+  if (msg.op === "routePool") { const s = await load(), r = routeOn(s, Date.now()); return { ids: r ? r.ids : [] }; }
+  if (msg.op === "catchIds") return mutate((s) => { for (const id of msg.ids || []) if (id >= 1 && id <= TOTAL) s.dex[id] ??= { c: 1, s: 0, f: Date.now() }; return { ok: true }; });
   if (msg.op === "empty") return mutate((s) => { for (const b of BALL_ORDER) s.inv[b] = 0; return { ok: true }; });
   if (msg.op === "reset") { await chrome.storage.local.clear(); await clearEnc(); cache = null; await load(); await ensureRegistration(); return { ok: true }; }
   if (msg.op === "buddyTick") return mutate((s) => { s.buddy.lastTick = 0; s.buddy.mins = BUDDY.rewardEveryMin - BUDDY.tickMs / 60e3; return { ok: true }; });
