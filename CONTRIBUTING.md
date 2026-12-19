@@ -18,6 +18,8 @@ The engine (`src/`) has no content. A pack in `content/<id>/` supplies:
 - `pack.js` exporting `PACK` (game name, words like "creature"/"collection", item names and sprites, every game line), `NAMES` (index 1..N) and `TIER_IDS` (which ids are common/uncommon/rare/legendary/mythical)
 - `assets/sprites/<set>/<id>.png`, `assets/items/*.png` and `assets/icons/icon{16,32,48,128}.png`
 
+Optional extras (see DESIGN.md): `routes`, `routeRegions`, `routeOdds`, `routesOpen`, `routeStampReward`, `habitats`, `habitatChance`, `secrets`, `pageTraits`, `traitOnly`. Leave any out and that feature just stays off.
+
 See `content/original/pack.js` for the full shape.
 
 **Packs are private by default.** Everything in `content/` is gitignored except `content/example/pack.js`, and the repo guard refuses image files or pack contents in any commit. To work on your own pack:

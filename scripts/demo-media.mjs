@@ -21,7 +21,8 @@ const DEMO = `http://127.0.0.1:${server.address().port}/`;
 
 const EXT = path.resolve("dist-startup-media");
 const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "media-")), {
-  executablePath: process.env.CHROME_PATH, headless: true, viewport: { width: 960, height: 640 },
+  // channel "chromium" = full Chromium in new headless mode; the default headless shell can't load extensions
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, viewport: { width: 960, height: 640 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
@@ -40,8 +41,14 @@ await ctl.evaluate(async () => {
   await chrome.storage.local.set({ save });
 });
 
-const page = await ctx.newPage(); await page.goto(DEMO); await page.bringToFront();
-await page.waitForTimeout(800);
+// Real site by default (the University of Waterloo homepage, a Waterloo habitat); falls back to the local fixture page.
+const SITE = process.env.DEMO_URL || "https://uwaterloo.ca/";
+const page = await ctx.newPage();
+try { await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 20000 }); } catch { console.log("couldn't load " + SITE + ", using the local demo page"); await page.goto(DEMO); }
+await page.bringToFront();
+await page.waitForTimeout(2500);
+// best effort: close a cookie banner so it isn't in the GIF
+for (const t of [/^accept/i, /^agree/i, /^got it/i, /^ok$/i]) { const b = page.getByRole("button", { name: t }).first(); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await page.waitForTimeout(600); break; } }
 
 // ---- frame recorder (runs alongside the scripted actions) ----
 const frames = []; let rec = false;
@@ -57,7 +64,7 @@ rec = true; const loop = recordLoop();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 await sleep(700);
-await msg({ type: "spawnHere", tier: "s" }); await page.bringToFront();
+await msg({ type: "spawnHere", pid: +(process.env.DEMO_PID || 80) }); await page.bringToFront(); // 80 = WaterlooWorks Refresher
 await page.locator(".mon-btn").waitFor({ timeout: 8000 });
 await sleep(1700);
 const box = await page.locator(".mon-btn").boundingBox();
@@ -90,7 +97,8 @@ await ctx.close(); server.close();
 // encode GIF (timings from real capture times)
 const list = path.join(FR, "list.json");
 writeFileSync(list, JSON.stringify(frames.map((x, i) => ({ f: x.f, d: i + 1 < frames.length ? frames[i + 1].t - x.t : 1500 }))));
-execFileSync("python3", ["-c", `
+const PY = process.platform === "win32" ? "python" : "python3";
+execFileSync(PY, ["-c", `
 import json,sys
 from PIL import Image
 fr=json.load(open(sys.argv[1])); out=sys.argv[2]

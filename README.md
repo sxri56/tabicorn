@@ -2,9 +2,11 @@
 
 **Founders, VCs and startup legends spawn on the pages you browse.** Click one, time your pitch on the moving bar, and send a Cold Email, a Warm Intro or a Term Sheet. Sign them, fill your Rolodex, and chase the one-in-2,000 Turtleneck.
 
-![Tabicorn demo: a legend spawns on a recipe page and gets signed](docs/media/demo.gif)
+![Tabicorn demo: the WaterlooWorks Refresher spawns on the University of Waterloo homepage and gets signed](docs/media/demo.gif)
 
-72 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
+*Spotted on uwaterloo.ca. Characters spawn on any normal website, and some sites have locals of their own.*
+
+123 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
 
 | | | |
 |---|---|---|
@@ -37,6 +39,9 @@ Then load `dist-example/` unpacked the same way.
 - **Spawns:** one global spawn timer shared by all tabs (pull/claim, so there's never more than one). It only spawns on a visible, focused tab, never while you're typing, in fullscreen or behind a modal. Pace options: Chill, Normal or Lots. There's also snooze and a per-site block.
 - **Catch screen:** a timing bar (okay/nice/great/excellent), a throw arc, a capture flash, 1–3 shakes, breakouts and flees. Synthesized chiptune SFX with mute.
 - **Economy:** seven rarity tiers (D → C → B → A → S → SS → SSS), four pitch tiers, treats, a spawn lure, a 2× boost, a level-gated shop, duplicate transfers, collection milestones, daily tasks and daily streaks. Clock tricks are guarded against. The design was tuned with a 90-day simulation of light, median and heavy players.
+- **Route mode:** start a 20-minute route for spawns every 30–90 seconds, drawn from that area's own crowd. Two routes start open (SoMa and Sand Hill Road). Sign a route's whole group to stamp it, and each stamp unlocks the next route, from SF Bay neighborhoods to campuses like Waterloo, Berkeley and Stanford.
+- **Rolodex:** grouped by rarity, D up to SSS, with a signed count per tier.
+- **Habitats and secrets:** some sites have locals who show up more often there, plus a few hidden characters tied to particular pages and times of day.
 - **Buddy:** a draggable corner companion that reacts to spawns and catches and earns coins for active browsing (daily cap, no idle farming).
 - **Backup:** export/import with full validation of the imported file.
 
@@ -62,7 +67,7 @@ Permissions: `storage` and `scripting`, plus **optional** site access requested 
 
 ## IP policy
 
-This repo ships **no third-party franchise content**, and the game's art stays out of it (only the README screenshots in `docs/media/`). Every character is an archetype; none is modeled on a real person. A pre-commit hook and CI:
+This repo ships **no third-party franchise content**, and the game's art stays out of it (only the README screenshots in `docs/media/`). Characters are original pixel-art archetypes and parodies of startup-world types; none uses a real person's name. A pre-commit hook and CI:
 - refuse any image file (outside `docs/media/`) or private content pack in a commit
 - scan every committed file and every store build for franchise names, items, slogans and game lines
 
