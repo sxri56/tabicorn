@@ -1,6 +1,6 @@
 {
   "name": "tabicorn",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Tabicorn: founders, VCs and startup legends spawn on the pages you browse. Pitch them, sign them, fill your Rolodex.",
   "type": "module",
@@ -26,7 +26,8 @@
     "build:example": "node build.mjs --pack=example",
     "build:startup": "node build.mjs --pack=startup",
     "media": "node scripts/demo-media.mjs",
-    "release": "node build.mjs --store",
+    "release": "node build.mjs --store --pack=startup",
+    "verify-zip": "node scripts/verify-zip.mjs",
     "test:routes": "node test/e2e-routes.mjs",
     "test:habitats": "node test/e2e-habitats.mjs",
     "test:traits": "node test/e2e-traits.mjs"

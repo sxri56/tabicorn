@@ -20,7 +20,7 @@ The engine (`src/`) has no content. A pack in `content/<id>/` supplies:
 
 Optional extras (see DESIGN.md): `routes`, `routeRegions`, `routeOdds`, `routesOpen`, `routeStampReward`, `habitats`, `habitatChance`, `secrets`, `pageTraits`, `traitOnly`. Leave any out and that feature just stays off.
 
-See `content/original/pack.js` for the full shape.
+See `content/example/pack.js` for the shape (the only pack in this repo).
 
 **Packs are private by default.** Everything in `content/` is gitignored except `content/example/pack.js`, and the repo guard refuses image files or pack contents in any commit. To work on your own pack:
 1. Copy `content/example/` to `content/<your-pack>/` and add your art under `assets/`.
@@ -32,8 +32,9 @@ See `content/original/pack.js` for the full shape.
 ```
 npm install
 npm run example          # throwaway example art (if you have no pack of your own)
-npm run build            # dev build of your .pack / original / example pack -> dist/ (+ dist-test/ for tests)
-npm run build:store      # release + original pack + IP guard + upload zip
+npm run build            # dev build of your .pack / Tabicorn / example pack -> dist/ (+ dist-test/ for tests)
+npm run release          # store build of Tabicorn (private pack) + IP guard + upload zip
+npm run verify-zip       # check the exact upload zip (static + browser; needs `npm run fixtures`)
 npm run fixtures         # local test pages (keep running), then:
 npm test && npm run test:stage2 && npm run test:status && npm run test:stage3 && npm run test:stage4
 ```

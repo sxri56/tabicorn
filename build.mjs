@@ -1,6 +1,6 @@
 // Builds the extension from the engine (src/) + one content pack (content/<pack>/).
 //
-//   node build.mjs                          dev build, your local pack (.pack) or original -> dist/
+//   node build.mjs                          dev build, your local pack (.pack) or Tabicorn -> dist/
 //   node build.mjs --release                release build, same pack                       -> dist-release/
 //   node build.mjs --pack=startup           dev build, Tabicorn pack      -> dist-startup/
 //   node build.mjs --store                  STORE build: release + IP guard + upload zip -> dist-store/, store/*.zip
@@ -17,21 +17,21 @@ import { zipDir } from "./scripts/zip.mjs";
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split("=")[1];
 const store = process.argv.includes("--store");
 const release = store || process.argv.includes("--release");
-// default: the local personal pack named in the gitignored .pack file (if any), else the original pack
+// default: the local personal pack named in the gitignored .pack file (if any), else Tabicorn, else the example
 const PUBLIC_PACK = "startup"; // the game people download (Tabicorn)
-const defaultPack = personalPackId() || [PUBLIC_PACK, "original"].find((p) => existsSync(`content/${p}/pack.js`)) || "example";
+const defaultPack = personalPackId() || [PUBLIC_PACK].find((p) => existsSync(`content/${p}/pack.js`)) || "example";
 const packId = arg("pack") || (store ? PUBLIC_PACK : defaultPack);
 const packDir = path.resolve("content", packId);
-if (!existsSync(`${packDir}/pack.js`)) { console.error(`No content pack at content/${packId}/pack.js` + ([PUBLIC_PACK, "original"].includes(packId) ? "\n(The original game's content is private and not in the public repo. Try --pack=example.)" : "")); process.exit(1); }
+if (!existsSync(`${packDir}/pack.js`)) { console.error(`No content pack at content/${packId}/pack.js` + (packId === PUBLIC_PACK ? "\n(The original game's content is private and not in the public repo. Try --pack=example.)" : "")); process.exit(1); }
 if (!existsSync(`${packDir}/assets`)) { console.error(`content/${packId}/assets is missing.` + (packId === "example" ? " Run: npm run example" : "")); process.exit(1); }
 const { PACK, NAMES } = await import(pathToFileURL(`${packDir}/pack.js`).href);
 
 if (store && PACK.personalOnly) {
-  console.error(`\n✋ STORE BUILD REFUSED: content pack "${packId}" is marked personalOnly (it contains third-party IP).\n   Build the store version from an original pack: node build.mjs --store --pack=startup\n`);
+  console.error(`\n✋ STORE BUILD REFUSED: content pack "${packId}" is marked personalOnly (it contains third-party IP).\n   Build the store version from Tabicorn: node build.mjs --store --pack=startup\n`);
   process.exit(1);
 }
 
-const out = store ? "dist-store" : (release ? "dist-release" : "dist") + (packId === defaultPack ? "" : `-${packId}`);
+const out = store ? "dist-store" : (release ? "dist-release" : "dist") + (arg("pack") ? `-${packId}` : "");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 

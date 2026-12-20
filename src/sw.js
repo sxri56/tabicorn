@@ -790,8 +790,8 @@ const HANDLERS = {
   claim, engage, throw: doThrow,
   run: (m) => endEnc({ ...m, why: "run" }),
   despawn: (m) => endEnc({ ...m, why: "despawn" }),
-  state: getState, setting: setSetting, route: setRoute, debug, buy, use: useItem, transfer, snooze, block: blockSite,
-  diagnose, fixTab, spawnHere: (m) => (DEV ? spawnHere(m) : { error: "dev only" }),
+  state: getState, setting: setSetting, route: setRoute, debug: __DEV__ ? debug : () => ({ error: "dev only" }), buy, use: useItem, transfer, snooze, block: blockSite,
+  diagnose, fixTab, spawnHere: __DEV__ ? spawnHere : () => ({ error: "dev only" }),
   setBuddy, buddyHide, buddyPos, buddyTick, exportSave, importSave,
 };
 // Intents a content script (running on a website) is allowed to send.

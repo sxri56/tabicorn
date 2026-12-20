@@ -18,3 +18,8 @@ local/
 
 # personal Claude notes (kept local)
 CLAUDE.local.md
+
+# OS clutter
+.DS_Store
+Thumbs.db
+__pycache__/

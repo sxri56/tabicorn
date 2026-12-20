@@ -2,7 +2,7 @@
 import { chromium } from "playwright";
 import { mkdtempSync, mkdirSync } from "node:fs"; import { tmpdir } from "node:os"; import path from "node:path";
 const EXT = path.resolve(process.env.EXT_DIR || "dist-test"); mkdirSync("test/shots", { recursive: true });
-const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pp-")), { executablePath: process.env.CHROME_PATH, headless: true, viewport: { width: 380, height: 640 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pp-")), { ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, viewport: { width: 380, height: 640 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
 const p = await ctx.newPage(); p.on("pageerror", (e) => console.log("pageerror", e.message));
 await p.goto(sw.url().replace("sw.js", "popup.html"));

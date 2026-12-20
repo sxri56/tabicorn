@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import 
 const EXT = path.resolve(process.env.EXT_DIR || "dist-test"), URL = "http://127.0.0.1:8765/basic.html", WIN = 60000;
 async function launch(ext) {
   const args = ext ? [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] : [];
-  return chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pkbp-")), { executablePath: process.env.CHROME_PATH, headless: true, args });
+  return chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pkbp-")), { ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, args });
 }
 async function measure(page, label) {
   const cdp = await page.context().newCDPSession(page);

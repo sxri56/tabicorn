@@ -393,6 +393,7 @@ chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => {
   try { const u = new URL(t?.url || ""); if (/^https?:$/.test(u.protocol)) currentHost = u.hostname.replace(/^www\./, ""); } catch {}
   render();
 }).catch(() => {});
+if (PACK.disclaimer) { $("disclaimer").textContent = PACK.disclaimer; $("aboutCard").hidden = false; }
 showTab(tab);
 refresh();
 if (!welcome) checkStatus();

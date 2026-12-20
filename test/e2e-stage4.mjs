@@ -5,7 +5,7 @@ const EXT = path.resolve(process.env.EXT_DIR || "dist-test");
 const BASE = "http://127.0.0.1:8765/";
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(ok ? "  PASS" : "  FAIL", n, x); };
 const log = (...a) => console.log("•", ...a);
-const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pk4-")), { executablePath: process.env.CHROME_PATH, headless: true, viewport: { width: 1280, height: 800 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pk4-")), { ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, viewport: { width: 1280, height: 800 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
 const ctl = await ctx.newPage(); await ctl.goto(sw.url().replace("sw.js", "popup.html"));
 const msg = (m) => ctl.evaluate((m) => chrome.runtime.sendMessage(m), m);

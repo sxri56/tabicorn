@@ -16,12 +16,16 @@ Runs entirely in your browser: no servers, no accounts, no tracking. Your progre
 
 ## Play it
 
+**Chrome Web Store:** [Add Tabicorn to Chrome](STORE_LINK_TBD) *(link coming once the listing is live)*
+
+Or install from GitHub:
+
 1. Download the latest `tabicorn-x.y.z.zip` from [**Releases**](../../releases) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the unzipped folder.
 4. On the welcome page, click **Turn on spawns**. Your first builder shows up within a minute. They only appear on normal web pages, not on the New Tab page.
 
-Works in Chrome, Edge, Brave and Arc. Free and open source; not on the Chrome Web Store.
+Works in Chrome, Edge, Brave and Arc. Free and open source.
 
 ## Build from source
 
@@ -72,6 +76,10 @@ This repo ships **no third-party franchise content**, and the game's art stays o
 - scan every committed file and every store build for franchise names, items, slogans and game lines
 
 See CONTRIBUTING.md.
+
+## Disclaimer
+
+Tabicorn is parody and satire. Every character is a fictional, original pixel-art caricature of a startup-world type. Some lampoon famous tech personas, but none is meant to depict, replicate or speak for any real person or their life, and nothing here is endorsed by or affiliated with any person, company, school or website it references.
 
 ## License
 

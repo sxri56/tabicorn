@@ -12,7 +12,7 @@ const results = [];
 const check = (name, ok, extra = "") => { results.push([name, ok]); console.log(ok ? "  PASS" : "  FAIL", name, extra); };
 
 const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pkb2-")), {
-  executablePath: process.env.CHROME_PATH, headless: true, viewport: { width: 1280, height: 800 },
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, viewport: { width: 1280, height: 800 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));

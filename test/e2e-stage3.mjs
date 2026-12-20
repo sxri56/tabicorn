@@ -13,7 +13,7 @@ const check = (n, ok, x = "") => { results.push(ok); console.log(ok ? "  PASS" :
 const log = (...a) => console.log("•", ...a);
 
 const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pkb3-")), {
-  executablePath: process.env.CHROME_PATH, headless: true, viewport: { width: 1280, height: 800 },
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, viewport: { width: 1280, height: 800 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));

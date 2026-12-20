@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import path from "node:path";
 const EXT = path.resolve(process.env.EXT_DIR || "dist-release-test");
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(ok ? "  PASS" : "  FAIL", n, x); };
-const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pkr-")), { executablePath: process.env.CHROME_PATH, headless: true, viewport: { width: 1280, height: 800 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "pkr-")), { ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chromium" }), headless: true, viewport: { width: 1280, height: 800 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 let sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
 const pop = await ctx.newPage(); await pop.goto(sw.url().replace("sw.js", "popup.html"));
 check("dev tools hidden in popup", await pop.locator("#devtools").isHidden());

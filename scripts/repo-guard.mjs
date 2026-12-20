@@ -18,7 +18,7 @@ if (process.argv.includes("--all") || !existsSync(".git")) {
   const pid = personalPackId();
   if (pid) files = files.filter((f) => !f.startsWith(`content/${pid}/`));
 } else {
-  files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\n").filter(Boolean);
+  files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\n").filter(Boolean).filter((f) => existsSync(join(root, f))); // skip tracked files deleted from disk
   const pid = personalPackId();
   if (pid && files.some((f) => f.startsWith(`content/${pid}/`))) {
     console.error(`✋ The personal pack (content/${pid}/) is visible to git. It must stay in .gitignore.`);
