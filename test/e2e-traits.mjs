@@ -22,9 +22,9 @@ for (const [f, exp] of Object.entries(want)) {
 }
 
 log("odds");
-const pivot = (await msg({ type: "state" })).total; // The Pivot is the last id
 let r = await choose({ notFound: true }, 200);
-check("404: always The Pivot", r.pids[pivot] === 200, JSON.stringify(r.pids).slice(0, 80));
+const pivot = Object.keys(r.pids)[0]; // The Pivot: the one character a 404 page always brings
+check("404: always The Pivot", Object.keys(r.pids).length === 1 && r.pids[pivot] === 200, JSON.stringify(r.pids).slice(0, 80));
 r = await choose({}, 20000);
 check("The Pivot never spawns at random", !r.pids[pivot]);
 r = await choose({ paywall: true }, 3000);

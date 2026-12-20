@@ -12,6 +12,20 @@
 - **Stamps:** signing every member of a route's group (in any mode) stamps it once and pays `PACK.routeStampReward` (default 500 coins + 3 tier-3 pitches).
 - **Unlocks:** the first `PACK.routesOpen` routes (pack order) start open and each stamp opens the next. The SW refuses a locked route. Packs without `routesOpen` keep every route open.
 
+## Onboarding (v1.2)
+- `PACK.onboarding` + `PACK.starters`: on first run a guide character (an image in `assets/items/`, never in the roster) walks through a few steps on the welcome page, then the player picks one starter.
+- The starter is signed straight into the collection, becomes the buddy, and its `route` is always open for that player (on top of `routesOpen` and stamps). One pick per save; players with an older save get the pick (no intro) on the Scout tab.
+- Site access is requested after the pick on the welcome page.
+
+## Reputation and pitch rules (v1.2)
+- `PACK.reputation`: a 0-100 score (start 50). Excellent +3, Great +1, miss -2, character walks -5, running away -1. Flee chance is multiplied by a factor linear in rep (x1.5 at 0, x0.6 at 100).
+- `PACK.pitchRules`: `minBall` per tier (S needs tier-2 pitches, SS/SSS tier-3); `investors` ignore tier-1 pitches below `coldHalfAt` rep, take them at half strength until `coldFullAt`, then full. The guaranteed tier-4 pitch always works.
+- A blocked pitch is never spent: the character says what they want and the catch screen auto-selects an allowed pitch. The rule is checked in the catch screen and enforced again in the SW.
+
+## Harder legends (v1.2)
+- `PACK.legendGate`: listed tiers (SS, SSS) only spawn once the player has stamped `stamps` routes; until then those rolls fall back to `fallback` (S).
+- `PACK.hardBar`: for listed tiers, every failed attempt shrinks the throw zones (x`shrink`, floor `minScale`) and makes the gold centre drift (+/-`drift`). Tiers in `fakeout` reverse the cursor once per aim.
+
 ## Habitats, secrets, page traits
 - Off-route only. **Habitats:** sites with locals; if the rolled tier has one, they show up 60% of the time (`habitatChance`).
 - **Secrets:** a character tied to a host, path and/or hour of day, found once per save. The first undiscovered match for the page wins.

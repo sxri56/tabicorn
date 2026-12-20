@@ -51,6 +51,7 @@ export const CSS = `
  background:linear-gradient(90deg,#d85a4a 0 10%,#cfcfba 10% 26%,#6fa8e0 26% 38%,#5cbf5c 38% 46%,#f2c230 46% 54%,#5cbf5c 54% 62%,#6fa8e0 62% 74%,#cfcfba 74% 90%,#d85a4a 90% 100%)}
 .cursor{position:absolute;top:-7px;left:0;width:4px;height:32px;background:#202028;box-shadow:0 0 0 1px #fff;will-change:transform}
 .busy .bar{opacity:.45}
+.ballbtn.nogo{opacity:.4;filter:grayscale(.8)}
 .balls{display:flex;gap:6px;margin-top:9px;justify-content:center;flex-wrap:wrap}
 .ballbtn{all:unset;cursor:pointer;display:flex;align-items:center;gap:3px;padding:2px 8px 2px 4px;border:2px solid #202028;background:#fff;font:inherit;font-size:12px}
 .ballbtn.sel{background:#ffe58a;box-shadow:inset 0 0 0 2px #f2c230}

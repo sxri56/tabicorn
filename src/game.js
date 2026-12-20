@@ -1,6 +1,6 @@
 // Injected on demand (only when a spawn is claimed). Renders the wild creature and the catch overlay
 // inside a closed shadow root, using top-layer popovers so page z-index / transforms can't hide it.
-import { THROWS, BALLS, BALL_ORDER, BERRIES, BERRY_ORDER, ITEMS, PACK } from "./data.js";
+import { THROWS, BALLS, BALL_ORDER, BERRIES, BERRY_ORDER, ITEMS, PACK, pitchCheck } from "./data.js";
 const T = PACK.text;
 import { CSS } from "./game.css.js";
 
@@ -208,7 +208,12 @@ import { CSS } from "./game.css.js";
     let berrySel = null;
 
     let inv = r.inv, state = "aim", misses = r.misses || 0;
-    let sel = BALL_ORDER.find((b) => inv[b] > 0) || "b1";
+    // v1.2: reputation + pitch rules decide which pitches reach this character; S+ get a harder bar
+    let rep = r.rep ?? 50, fails = 0;
+    const hard = r.hard || null;
+    let zc = 0.5, zk = 1; // gold-zone centre and scale (hard bar only)
+    const canPitch = (b) => pitchCheck(enc.pid, enc.tier, rep, b).ok;
+    let sel = BALL_ORDER.find((b) => inv[b] > 0 && canPitch(b)) || BALL_ORDER.find((b) => inv[b] > 0) || "b1";
     const speedBase = info.t.speed;
 
     // --- build DOM ---
@@ -282,6 +287,7 @@ import { CSS } from "./game.css.js";
         bb.hidden = n === 0 && b !== "b1";
         bb.classList.toggle("sel", b === sel);
         bb.disabled = n === 0;
+        bb.classList.toggle("nogo", n > 0 && !canPitch(b));
       }
       let anyBerry = false;
       for (const b of BERRY_ORDER) {
@@ -311,19 +317,51 @@ import { CSS } from "./game.css.js";
     renderBalls();
 
     // --- timing bar (rAF only while aiming) ---
-    let raf = 0, t0 = performance.now(), pos = 0, barW = 0;
+    let raf = 0, t0 = performance.now(), pos = 0, barW = 0, dir = 1, last = 0, fakeAt = 0;
     const speed = () => speedBase * (misses >= 2 ? 0.7 : 1);
+    const drifting = () => !!(hard && hard.drift && fails > 0);
+    // paint the bar's bands around the (possibly moved/shrunk) gold centre
+    function paintBar() {
+      const pc = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + "%";
+      const bands = [["#cfcfba", 0.40], ["#6fa8e0", 0.24], ["#5cbf5c", 0.12], ["#f2c230", 0.04]];
+      const stops = ["#d85a4a 0", `#d85a4a ${pc(zc - 0.40 * zk)}`];
+      for (let i = 0; i < bands.length; i++) { const [c, w] = bands[i], nx = bands[i + 1]?.[1] ?? -w; stops.push(`${c} ${pc(zc - w * zk)}`, `${c} ${pc(zc - nx * zk)}`); }
+      for (let i = bands.length - 2; i >= 0; i--) { const [c, w] = bands[i], inner = bands[i + 1][1]; stops.push(`${c} ${pc(zc + inner * zk)}`, `${c} ${pc(zc + w * zk)}`); }
+      stops.push(`#d85a4a ${pc(zc + 0.40 * zk)}`, "#d85a4a 100%");
+      bar.style.background = `linear-gradient(90deg,${stops.join(",")})`;
+    }
     function loop(now) {
-      const u = ((now - t0) / 1000) * speed();
-      const m = u % 2; pos = m < 1 ? m : 2 - m;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+      pos += dir * dt * speed();
+      if (pos > 1) { pos = 2 - pos; dir = -1; } else if (pos < 0) { pos = -pos; dir = 1; }
+      if (fakeAt && now >= fakeAt) { dir = -dir; fakeAt = 0; } // SSS fake-out: one surprise reversal per aim
+      if (drifting()) { zc = 0.5 + hard.drift * Math.sin((now - t0) / 1000 * 1.3); paintBar(); }
       cursor.style.transform = `translateX(${pos * barW}px)`;
       raf = requestAnimationFrame(loop);
     }
     function startAim() {
       state = "aim"; panel.classList.remove("busy");
       barW = bar.clientWidth - 4;
-      t0 = performance.now() - Math.random() * 1000;
+      t0 = performance.now(); last = 0; pos = Math.random(); dir = Math.random() < 0.5 ? 1 : -1;
+      fakeAt = hard?.fakeout && !RM ? t0 + rnd(400, 1100) : 0;
+      if (hard) paintBar();
       cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+    }
+    // after a failed attempt on a hard-bar character: the sweet spot shrinks (and starts drifting)
+    function tighten() {
+      if (!hard) return false;
+      fails++; zk = Math.max(hard.minScale ?? 0.4, Math.pow(hard.shrink ?? 0.8, fails));
+      return fails === 1;
+    }
+    async function sayBlocked(pc) {
+      sfx("miss");
+      const need = pc.need, nm = info.name;
+      const text = pc.why === "cold"
+        ? (T.coldIgnored || ((n, rp, at) => `${n} ignores Cold Emails until your rep is ${at} (now ${rp}).`))(nm, rep, PACK.pitchRules?.coldHalfAt ?? 0)
+        : (T.needPitch || ((n, i) => `${n} only takes a ${i} or better.`))(nm, BALLS[need].name);
+      const alt = BALL_ORDER.find((b) => BALL_ORDER.indexOf(b) >= BALL_ORDER.indexOf(need) && inv[b] > 0 && canPitch(b));
+      if (alt) { sel = alt; renderBalls(); }
+      await say(text);
     }
     function stopAim() { cancelAnimationFrame(raf); raf = 0; }
 
@@ -335,6 +373,9 @@ import { CSS } from "./game.css.js";
     const intro = [r.line ? `${T.appeared(info.name.toUpperCase())} ${r.line}` : T.appeared(info.name.toUpperCase())];
     if (r.gift) intro.push(T.gift(r.gift, BALLS.b1.name));
     if (r.rescue) intro.push(T.rescue(r.rescue));
+    const P = PACK.pitchRules;
+    if (P?.minBall?.[enc.tier]) intro.push((T.needPitch || ((n, i) => `${n} only takes a ${i} or better.`))(info.name, BALLS[P.minBall[enc.tier]].name));
+    else if ((P?.investors || []).includes(+enc.pid) && rep < (P.coldHalfAt ?? 0)) intro.push((T.coldIgnored || ((n, rp, at) => `${n} ignores Cold Emails until your rep is ${at} (now ${rp}).`))(info.name, rep, P.coldHalfAt));
     const TIP = "Tip: click (or press Space) when the line is in the GOLD middle. Gold = Excellent = best odds.";
     say(intro.join("  ")).then(() => {
       if (state !== "aim") return;
@@ -381,8 +422,10 @@ import { CSS } from "./game.css.js";
     // --- throw sequence ---
     async function throwBall() {
       if (state !== "aim" || !(inv[sel] > 0)) return;
+      const gate = pitchCheck(enc.pid, enc.tier, rep, sel);
+      if (!gate.ok) { sayBlocked(gate); return; } // nothing spent; keep aiming
       state = "throw"; panel.classList.add("busy"); stopAim();
-      const d = Math.abs(pos - 0.5);
+      const d = Math.abs(pos - zc) / zk;
       const q = (THROWS.find((t) => d <= t.max) || { q: "miss" }).q;
       const resP = send({ type: "throw", encId: enc.id, ball: sel, q, berry: berrySel });
       sfx("throw");
@@ -413,6 +456,8 @@ import { CSS } from "./game.css.js";
 
       const res = await resP;
       if (!res || res.gone || res.error) { ball.remove(); await say(T.vanished); return endWith(1200); }
+      if (res.blocked) { ball.remove(); rep = res.rep ?? rep; inv = res.inv; renderBalls(); await sayBlocked(res); return startAim(); }
+      if (res.rep != null) rep = res.rep;
       inv = res.inv;
       if (res.result && res.result !== "miss") berrySel = null; // the treat is used up when the throw connects
       renderBalls();
@@ -422,6 +467,7 @@ import { CSS } from "./game.css.js";
         await done(ball.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: `translate(${(ex - tx) * 0.6}px,90px) rotate(200deg)`, opacity: 0 }], { duration: 420, easing: "ease-in", fill: "forwards" }));
         ball.remove(); misses = res.misses ?? misses + 1;
         await say(misses === 2 ? T.missSlow : T.miss);
+        if (tighten()) await say(T.zoneShrink || "They're losing patience. The sweet spot just got smaller.");
         return afterAttempt(res);
       }
 
@@ -493,12 +539,13 @@ import { CSS } from "./game.css.js";
         await say(T.fled(info.name.toUpperCase()));
         return endWith(0);
       }
+      if (tighten()) await say(T.zoneShrink || "They're losing patience. The sweet spot just got smaller.");
       return afterAttempt(res);
     }
 
     async function afterAttempt(res) {
       if (res.out) { await say(T.outOfBalls); return endWith(0); }
-      if (!(inv[sel] > 0)) sel = BALL_ORDER.find((b) => inv[b] > 0) || sel;
+      if (!(inv[sel] > 0) || !canPitch(sel)) sel = BALL_ORDER.find((b) => inv[b] > 0 && canPitch(b)) || BALL_ORDER.find((b) => inv[b] > 0) || sel;
       renderBalls();
       await sleep(350);
       startAim();

@@ -3,6 +3,7 @@
 import {
   NAMES, TIERS, TIER_ORDER, TIER_OF, TIER_LOW, TIER_TOP, RARE_PLUS, LEGEND_TIERS, BALLS, BALL_ORDER, THROW_BY_Q, ECON, xpForLevel,
   BERRIES, BERRY_ORDER, ITEMS, ITEM_ORDER, STORE, BUFF_MS, LURE_GAP_MS, ROUTE_MS, ROUTE_GAP_MS, ROUTES, routeUnlocked, ROUTE_STAMP_REWARD, HABITATS, HABITAT_CHANCE, SECRETS, SECRET_REWARD, HABITAT_BONUS, PAGE_TRAITS, TRAIT_ONLY, CHAR_FLEE, TRANSFER_COINS, MILESTONES, DEFAULT_BLOCKED, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, TASK_POOL, TUTORIAL_ENCOUNTERS,
+  STARTERS, REP, repOf, repFleeMult, pitchCheck, LEGEND_GATE, HARD_BAR,
 } from "./data.js";
 
 const DEV = __DEV__;
@@ -70,6 +71,9 @@ function migrate(s) {
   // drop dex entries / buddy that don't exist in this pack
   for (const id of Object.keys(s.dex)) if (+id < 1 || +id > TOTAL) delete s.dex[id];
   if (s.buddy?.pid > TOTAL) s.buddy.pid = null;
+  if (REP) s.rep = repOf(s);                                       // v1.2: reputation 0-100
+  if (!STARTERS.some((x) => x.pid === s.starter?.pid)) s.starter = null; // v1.2: { pid, route, at }
+  s.introSeen = !!s.introSeen;
   s.v = SCHEMA;
   return s;
 }
@@ -231,6 +235,14 @@ function rollTier(route = null) {
   for (const [t, x] of w) { a += x; if (r < a) return t; }
   return TIER_LOW;
 }
+// SS/SSS (pack's legendGate) only show up once you've stamped enough routes; until then those rolls drop a tier.
+function gateTier(s, t) {
+  const G = LEGEND_GATE; if (!G || !G.tiers.includes(t)) return t;
+  const stamped = ROUTES.filter((r) => s.stamps?.[r.id]).length;
+  return stamped >= (G.stamps ?? 1) ? t : (TIERS[G.fallback] ? G.fallback : t);
+}
+const addRep = (s, k) => { if (REP && REP.delta?.[k]) s.rep = Math.min(100, Math.max(0, repOf(s) + REP.delta[k])); };
+const hardBarFor = (t) => (HARD_BAR && HARD_BAR.tiers.includes(t) ? { shrink: HARD_BAR.shrink, minScale: HARD_BAR.minScale, drift: HARD_BAR.drift, fakeout: (HARD_BAR.fakeout || []).includes(t) } : null);
 function tierInfo(t) { const { label, color, speed } = TIERS[t]; return { label, color, speed }; }
 const totalBalls = (inv) => BALL_ORDER.reduce((n, b) => n + (inv[b] || 0), 0);
 const uniqueCount = (s) => Object.values(s.dex).filter((d) => d.c > 0).length;
@@ -254,7 +266,7 @@ function chooseSpawn(s, n, url, traits = {}) {
     const sec = SECRETS.find((x) => !s.secrets[x.id] && TIER_OF[x.pid] && hostIn(host, x.hosts) && (!x.path || new RegExp(x.path).test(path)) && inHours(hour, x.hours));
     if (sec) return { pid: sec.pid, secret: sec.id, line: sec.line };
   }
-  const tier = s.stats.spawns === 0 ? TIER_LOW : rollTier(route);
+  const tier = s.stats.spawns === 0 ? TIER_LOW : gateTier(s, rollTier(route));
   const traitPick = (key) => {
     const tr = PAGE_TRAITS[key]; if (!tr || !traits[key] || !(Math.random() < (tr.chance ?? 1))) return null;
     const pool = tr.ids.length === 1 ? tr.ids : tr.ids.filter((id) => TIER_OF[id] === tier);
@@ -398,6 +410,10 @@ function sanitize(src, cur, n) {
   out.recent = (Array.isArray(src.recent) ? src.recent : []).filter((r) => out.dex[r?.pid]).slice(0, 12).map((r) => ({ pid: +r.pid, shiny: !!r.shiny, ts: num(r.ts, n) }));
   out.secrets = Object.fromEntries(Object.entries(src.secrets && typeof src.secrets === "object" ? src.secrets : {}).filter(([k]) => SECRETS.some((x) => x.id === k)).map(([k, v]) => [k, num(v, n)]));
   out.stamps = Object.fromEntries(Object.entries(src.stamps && typeof src.stamps === "object" ? src.stamps : {}).filter(([k]) => ROUTES.some((r) => r.id === k)).map(([k, v]) => [k, num(v, n)]));
+  if (REP) out.rep = int(src.rep, 0, 100, REP.start ?? 50);
+  const stp = STARTERS.find((x) => x.pid === +src.starter?.pid);
+  out.starter = stp && out.dex[stp.pid] ? { pid: stp.pid, route: stp.route, at: num(src.starter.at, n) } : null;
+  out.introSeen = !!src.introSeen || !!out.starter;
   out.milestones = (Array.isArray(src.milestones) ? src.milestones : []).map((x) => int(x, 0, 1e6)).filter((x) => MILESTONES.some((m) => m.at === x));
   const b = src.buddy || {};
   if (out.dex[b.pid]) Object.assign(out.buddy, { pid: +b.pid, shiny: !!b.shiny && out.dex[b.pid].s > 0, hidden: !!b.hidden, pos: b.pos && { x: Math.min(1, Math.max(0, num(b.pos.x, 1))), y: Math.min(1, Math.max(0, num(b.pos.y, 1))) }, earned: int(b.earned, 0, 1e9) });
@@ -545,7 +561,7 @@ async function engage({ encId }, sender) {
     // Daily gift: ≥20h since the last one. A clock rolled back simply gets nothing.
     if (n - s.lastGiftMs >= ECON.dailyGiftMinGapMs) { s.lastGiftMs = n; s.inv.b1 += ECON.dailyGiftBalls; gift = ECON.dailyGiftBalls; }
     if (totalBalls(s.inv) === 0) { s.inv.b1 += ECON.rescueBalls; rescue = ECON.rescueBalls; }
-    return { inv: { ...s.inv }, gift, rescue, coins: s.coins, level: s.level, misses: e.misses, boost: buffLeft(s, "boost", n), tutorial, line: e.line, habitat: e.habitat };
+    return { inv: { ...s.inv }, gift, rescue, coins: s.coins, level: s.level, misses: e.misses, boost: buffLeft(s, "boost", n), tutorial, line: e.line, habitat: e.habitat, rep: repOf(s), hard: hardBarFor(e.tier) };
   });
   if (!out.gone) out.sprites = await itemSprites([...BALL_ORDER, ...BERRY_ORDER, "boost"]);
   return out;
@@ -557,19 +573,22 @@ async function doThrow({ encId, ball, q, berry }, sender) {
     const e = await getEnc();
     if (!e || e.id !== encId || e.done || !e.engaged || e.tabId !== sender.tab?.id) return { gone: true };
     if (!BALLS[ball] || !(s.inv[ball] > 0)) return { noBall: true, inv: { ...s.inv } };
+    const pc = pitchCheck(e.pid, e.tier, repOf(s), ball);
+    if (!pc.ok) return { blocked: true, need: pc.need, why: pc.why, rep: repOf(s), inv: { ...s.inv } }; // nothing spent
     s.inv[ball]--; s.stats.throws++;
     const t = TIERS[e.tier];
     const tq = THROW_BY_Q[q];
     if (!tq) { // missed the target: the treat stays in the bag
-      e.misses++; await setEnc(e);
-      return { result: "miss", inv: { ...s.inv }, out: totalBalls(s.inv) === 0, misses: e.misses };
+      e.misses++; await setEnc(e); addRep(s, "miss");
+      return { result: "miss", inv: { ...s.inv }, out: totalBalls(s.inv) === 0, misses: e.misses, rep: repOf(s) };
     }
     if (q === "excellent") s.stats.excellent++;
+    if (q === "excellent" || q === "great") addRep(s, q);
     e.hits = (e.hits || 0) + 1;
     const ev = { excellent: q === "excellent" ? 1 : 0, good: q === "excellent" || q === "great" ? 1 : 0 };
     let bm = 1;
     if (berry && BERRIES[berry] && s.inv[berry] > 0) { s.inv[berry]--; s.stats.berries++; bm = BERRIES[berry].mult; ev.treat = 1; }
-    let p = ball === "b4" ? 1 : 1 - Math.pow(1 - t.base, BALLS[ball].mult * tq.mult * bm);
+    let p = ball === "b4" ? 1 : 1 - Math.pow(1 - t.base, BALLS[ball].mult * pc.mult * tq.mult * bm);
     if (s.stats.caught === 0 && e.tutorial) p = 1; // your very first catch always works
     const roll = Math.random();
     if (roll < p) {
@@ -608,19 +627,19 @@ async function doThrow({ encId, ball, q, berry }, sender) {
       const stamps = checkStamps(s); // any catch, so groups finished before stamps existed still pay out
       const tasks = taskEvents(s, n, { ...ev, catch: 1, rare: RARE_PLUS.includes(e.tier) ? 1 : 0, new: isNew ? 1 : 0, firstball: e.hits === 1 && !e.misses ? 1 : 0 });
       s.recent.unshift({ pid: e.pid, shiny: e.shiny, ts: n }); s.recent.length = Math.min(s.recent.length, 12);
-      return { result: "caught", shakes: 3, coins, lines, xp, boost, isNew, levelUp: s.level > startLv ? s.level : 0, milestones: ms, stamps, secret, tasks, inv: { ...s.inv }, total: s.coins };
+      return { result: "caught", shakes: 3, coins, lines, xp, boost, isNew, levelUp: s.level > startLv ? s.level : 0, milestones: ms, stamps, secret, tasks, inv: { ...s.inv }, total: s.coins, rep: repOf(s) };
     }
     const margin = (roll - p) / (1 - p);
     const shakes = margin < 0.25 ? 3 : margin < 0.6 ? 2 : 1;
     e.breakouts++;
     const tasks = taskEvents(s, n, ev);
-    const fleeP = (e.tier === TIER_TOP && e.breakouts === 1) || e.tutorial ? 0 : (CHAR_FLEE[e.pid] ?? t.flee);
+    const fleeP = (e.tier === TIER_TOP && e.breakouts === 1) || e.tutorial ? 0 : Math.min(0.95, (CHAR_FLEE[e.pid] ?? t.flee) * repFleeMult(repOf(s)));
     if (Math.random() < fleeP) {
-      e.done = true; await clearEnc(); s.stats.fled++;
-      return { result: "fled", shakes, tasks, inv: { ...s.inv } };
+      e.done = true; await clearEnc(); s.stats.fled++; addRep(s, "fled");
+      return { result: "fled", shakes, tasks, inv: { ...s.inv }, rep: repOf(s) };
     }
     await setEnc(e);
-    return { result: "broke", shakes, tasks, inv: { ...s.inv }, out: totalBalls(s.inv) === 0, misses: e.misses };
+    return { result: "broke", shakes, tasks, inv: { ...s.inv }, out: totalBalls(s.inv) === 0, misses: e.misses, rep: repOf(s) };
   });
 }
 
@@ -630,7 +649,7 @@ async function endEnc({ encId, why }) {
     if (!e || e.id !== encId) return { ok: true };
     if (why === "despawn" && e.engaged) return { ok: false };
     await clearEnc();
-    if (why === "run") s.stats.ran++; else s.stats.missed++;
+    if (why === "run") { s.stats.ran++; if (e.engaged) addRep(s, "ran"); } else s.stats.missed++;
     return { ok: true };
   });
 }
@@ -690,12 +709,33 @@ async function setRoute({ id }) {
     const n = clock(s);
     if (!id) { s.route = null; s.nextSpawnAt = Math.max(s.nextSpawnAt, n + rand(...ROUTE_GAP_MS)); return { ok: true }; }
     if (!ROUTES.some((r) => r.id === id)) return { error: "Unknown route" };
-    if (!routeUnlocked(s.stamps, id)) return { error: "Route locked. Stamp another route to open it." };
+    if (!routeUnlocked(s.stamps, id, s.starter?.route)) return { error: "Route locked. Stamp another route to open it." };
     s.route = { id, at: n, until: n + ROUTE_MS };
     if (n >= s.snoozeUntil) s.nextSpawnAt = Math.min(s.nextSpawnAt, n + rand(10e3, 30e3));
     return { ok: true, until: s.route.until };
   });
 }
+
+// v1.2 onboarding: pick a first signing once. They join the Rolodex, become your buddy, and open their campus route.
+async function pickStarter({ pid }) {
+  const out = await mutate(async (s) => {
+    const n = clock(s);
+    if (s.starter) return { error: "You already picked a first signing." };
+    const st = STARTERS.find((x) => x.pid === +pid);
+    if (!st || !TIER_OF[st.pid]) return { error: "Not a starter" };
+    s.starter = { pid: st.pid, route: st.route, at: n }; s.introSeen = true;
+    const d = s.dex[st.pid] || (s.dex[st.pid] = { c: 0, s: 0, f: n });
+    d.c++;
+    s.recent.unshift({ pid: st.pid, shiny: false, ts: n }); s.recent.length = Math.min(s.recent.length, 12);
+    checkMilestones(s); checkStamps(s);
+    s.buddy.pid = st.pid; s.buddy.shiny = false; s.buddy.hidden = false; s.buddy.mins = 0;
+    await syncBuddy(s);
+    return { ok: true, pid: st.pid, route: st.route };
+  });
+  if (out.ok) await registerBuddy(await load(), true);
+  return out;
+}
+const introSeen = () => mutate((s) => { s.introSeen = true; return { ok: true }; });
 
 async function transfer({ pid }) {
   return mutate((s) => {
@@ -769,7 +809,7 @@ async function debug(msg) {
   });
   if (msg.op === "sample") return mutate((s) => { // roll n spawns without spawning anything (route/odds testing)
     const n = Date.now(), out = { tiers: {}, pids: {} };
-    for (let i = 0; i < (msg.n || 1000); i++) { const t = rollTier(routeOn(s, n)), pid = pickPid(s, n, t); out.tiers[t] = (out.tiers[t] || 0) + 1; out.pids[pid] = (out.pids[pid] || 0) + 1; }
+    for (let i = 0; i < (msg.n || 1000); i++) { const t = gateTier(s, rollTier(routeOn(s, n))), pid = pickPid(s, n, t); out.tiers[t] = (out.tiers[t] || 0) + 1; out.pids[pid] = (out.pids[pid] || 0) + 1; }
     out.tierOf = Object.fromEntries(Object.keys(out.pids).map((p) => [p, TIER_OF[p]]));
     return out;
   });
@@ -778,7 +818,7 @@ async function debug(msg) {
     for (let i = 0; i < (msg.n || 1000); i++) { const c = chooseSpawn(s, n, msg.url || "https://example.com/", msg.traits || {}); out.pids[c.pid] = (out.pids[c.pid] || 0) + 1; if (c.habitat) out.habitat++; if (c.secret) out.secret[c.secret] = (out.secret[c.secret] || 0) + 1; }
     return out; });
   if (msg.op === "traits") { const [t] = await chrome.tabs.query({ url: msg.url }); return t ? pageTraits(t.id) : { error: "no tab" }; }
-  if (msg.op === "routePool") { const s = await load(), r = routeOn(s, Date.now()); return { ids: r ? r.ids : [] }; }
+  if (msg.op === "routePool") { const s = await load(), r = msg.id ? ROUTES.find((x) => x.id === msg.id) : routeOn(s, Date.now()); return { ids: r ? r.ids : [] }; }
   if (msg.op === "catchIds") return mutate((s) => { for (const id of msg.ids || []) if (id >= 1 && id <= TOTAL) s.dex[id] ??= { c: 1, s: 0, f: Date.now() }; return { ok: true }; });
   if (msg.op === "empty") return mutate((s) => { for (const b of BALL_ORDER) s.inv[b] = 0; return { ok: true }; });
   if (msg.op === "reset") { await chrome.storage.local.clear(); await clearEnc(); cache = null; await load(); await ensureRegistration(); return { ok: true }; }
@@ -792,7 +832,7 @@ const HANDLERS = {
   despawn: (m) => endEnc({ ...m, why: "despawn" }),
   state: getState, setting: setSetting, route: setRoute, debug: __DEV__ ? debug : () => ({ error: "dev only" }), buy, use: useItem, transfer, snooze, block: blockSite,
   diagnose, fixTab, spawnHere: __DEV__ ? spawnHere : () => ({ error: "dev only" }),
-  setBuddy, buddyHide, buddyPos, buddyTick, exportSave, importSave,
+  setBuddy, buddyHide, buddyPos, buddyTick, exportSave, importSave, pickStarter, introSeen,
 };
 // Intents a content script (running on a website) is allowed to send.
 const FROM_PAGE = new Set(["claim", "engage", "throw", "run", "despawn", "setting", "buddyTick", "buddyPos", "buddyHide"]);

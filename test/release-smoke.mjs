@@ -10,7 +10,7 @@ check("dev tools hidden in popup", await pop.locator("#devtools").isHidden());
 check("debug intents refused", (await pop.evaluate(() => chrome.runtime.sendMessage({ type: "debug", op: "coins" }))).error === "dev only");
 check("spawnHere refused", !!(await pop.evaluate(() => chrome.runtime.sendMessage({ type: "spawnHere" }))).error);
 // natural path: make the next spawn due (write storage, then restart the SW so it reloads it)
-await sw.evaluate(async () => { const { save } = await chrome.storage.local.get("save"); save.nextSpawnAt = Date.now(); await chrome.storage.local.set({ save, sched: { nextSpawnAt: save.nextSpawnAt } }); });
+await sw.evaluate(async () => { const { save } = await chrome.storage.local.get("save"); save.nextSpawnAt = Date.now(); save.inv.b3 = Math.max(save.inv.b3 || 0, 5); /* a Term Sheet reaches any tier (v1.2 pitch rules) */ await chrome.storage.local.set({ save, sched: { nextSpawnAt: save.nextSpawnAt } }); });
 const cdp = await ctx.newCDPSession(pop);
 await cdp.send("ServiceWorker.enable").catch(() => {});
 await cdp.send("ServiceWorker.stopAllWorkers").catch(() => {});

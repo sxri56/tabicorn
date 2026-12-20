@@ -13,6 +13,9 @@ const msg = (m) => ctl.evaluate((m) => chrome.runtime.sendMessage(m), m);
 const sample = (n) => msg({ type: "debug", op: "sample", n });
 const N = 40000;
 
+// v1.2: the Waterloo starter opens the Waterloo route (routes otherwise unlock progressively)
+await msg({ type: "pickStarter", pid: 73 });
+await ctl.reload();
 await ctl.waitForSelector("#routes .route", { state: "attached" });
 await ctl.evaluate(() => document.querySelectorAll("#routes details.region").forEach((d) => { d.open = true; }));
 const routes = await ctl.evaluate(() => Array.from(document.querySelectorAll("#routes .route .dname")).map((e) => e.textContent));
@@ -20,7 +23,8 @@ const regions = await ctl.evaluate(() => Array.from(document.querySelectorAll("#
 check("routes are grouped into regions", regions.length >= 2, regions.join(" | "));
 if (!routes.length) { console.log("pack has no routes: skipping"); await ctx.close(); process.exit(0); }
 log(`${routes.length} routes in the popup`);
-check("popup lists every route with a signed counter", routes.every((r) => /\d+\/\d+ signed/.test(r)), routes.join(" | "));
+check("open routes show a signed counter, the rest show LOCKED", routes.every((r) => /\d+\/\d+ signed/.test(r) || /LOCKED/.test(r)), routes.join(" | "));
+check("SoMa, Sand Hill + the starter's campus route are open", ["SoMa", "Sand Hill Road", "Waterloo"].every((n) => routes.some((r) => r.startsWith(n) && /signed/.test(r))) && routes.some((r) => /LOCKED/.test(r)), routes.filter((r) => /signed/.test(r)).join(" | "));
 
 const legend = (t) => /^s+$/.test(t);
 const pct = (o, k) => (100 * (o[k] || 0)) / N;
@@ -80,7 +84,7 @@ check("stamp is one-time", (await msg({ type: "state" })).save.stamps.waterloo =
 
 log("retroactive stamp");
 await page.close(); const page2 = await ctx.newPage(); await page2.goto("http://127.0.0.1:8765/basic.html"); await page2.waitForTimeout(500);
-await msg({ type: "debug", op: "catchIds", ids: (await (async () => { await msg({ type: "route", id: "nyu" }); return (await msg({ type: "debug", op: "routePool" })).ids; })()) });
+await msg({ type: "debug", op: "catchIds", ids: (await msg({ type: "debug", op: "routePool", id: "nyu" })).ids }); // NYU is locked: read its pool directly
 await msg({ type: "route", id: null });
 check("filling a group without a catch doesn't stamp yet", !(await msg({ type: "state" })).save.stamps.nyu);
 await msg({ type: "debug", op: "balls" }); await page2.bringToFront(); await msg({ type: "spawnHere", tier: "d" }); await page2.bringToFront();

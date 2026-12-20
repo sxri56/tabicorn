@@ -18,7 +18,7 @@ The engine (`src/`) has no content. A pack in `content/<id>/` supplies:
 - `pack.js` exporting `PACK` (game name, words like "creature"/"collection", item names and sprites, every game line), `NAMES` (index 1..N) and `TIER_IDS` (which ids are common/uncommon/rare/legendary/mythical)
 - `assets/sprites/<set>/<id>.png`, `assets/items/*.png` and `assets/icons/icon{16,32,48,128}.png`
 
-Optional extras (see DESIGN.md): `routes`, `routeRegions`, `routeOdds`, `routesOpen`, `routeStampReward`, `habitats`, `habitatChance`, `secrets`, `pageTraits`, `traitOnly`. Leave any out and that feature just stays off.
+Optional extras (see DESIGN.md): `routes`, `routeRegions`, `routeOdds`, `routesOpen`, `routeStampReward`, `habitats`, `habitatChance`, `secrets`, `pageTraits`, `traitOnly`, `starters`, `onboarding`, `reputation`, `pitchRules`, `legendGate`, `hardBar`. Leave any out and that feature just stays off.
 
 See `content/example/pack.js` for the shape (the only pack in this repo).
 
@@ -37,4 +37,6 @@ npm run release          # store build of Tabicorn (private pack) + IP guard + u
 npm run verify-zip       # check the exact upload zip (static + browser; starts its own test server)
 npm run fixtures         # local test pages (keep running), then:
 npm test && npm run test:stage2 && npm run test:status && npm run test:stage3 && npm run test:stage4
+# or all of it in one go (builds, starts the fixtures server, runs every suite):
+npm run test:all
 ```

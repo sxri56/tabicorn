@@ -1,4 +1,4 @@
-import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS } from "./data.js";
+import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS, STARTERS, ONBOARDING } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 const ORIGINS = ["http://*/*", "https://*/*"];
@@ -22,6 +22,7 @@ function fmtWait(ms) {
   return m < 1 ? "under a minute" : m < 90 ? `~${m} min` : `~${Math.round(m / 60)} h`;
 }
 
+let obStep = 0; // onboarding: which guide step is showing
 let st = null, tab = welcome ? "trainer" : (localStorage.getItem("pkbTab") || "trainer");
 let dexFilter = "all", selected = null, currentHost = "";
 const openRegions = new Set();
@@ -68,7 +69,9 @@ async function refresh() { st = await send({ type: "state" }); render(); }
 function render() {
   if (!st) return;
   const s = st.save;
-  $("perm").hidden = st.sites;
+  renderOnboard(s);
+  // on the welcome page, ask for site access only after the first signing is picked
+  $("perm").hidden = st.sites || (welcome && !!ONBOARDING && STARTERS.length > 0 && !s.starter);
   $("devBadge").hidden = $("devtools").hidden = !st.dev;
   $("hdrCoins").textContent = s.coins.toLocaleString();
   ({ trainer: renderTrainer, dex: renderDex, store: renderStore, bag: renderBag, settings: renderSettings })[tab]?.(s);
@@ -85,6 +88,7 @@ function renderTrainer(s) {
   $("caught").textContent = s.stats.caught;
   $("shinies").textContent = s.stats.shinies;
   $("streak").textContent = s.stats.streak + "d";
+  renderRep(s);
   renderBuffs();
   renderRoutes();
   renderTasks();
@@ -122,7 +126,7 @@ function renderRoutes() {
     sec.append(el("summary", null, `${g} · ${rs.length} routes · ${stamped}/${rs.length} stamped`));
     for (const r of rs) {
       const active = on && on.id === r.id;
-      if (!routeUnlocked(st.save.stamps, r.id)) {
+      if (!routeUnlocked(st.save.stamps, r.id, st.save.starter?.route)) {
         const need = ROUTES.findIndex((x) => x.id === r.id) - routesUnlocked(st.save.stamps) + 1;
         const lrow = el("div", "route locked"), li = el("div", "info");
         li.append(el("div", "dname", `${r.name} `), el("div", "small muted", need === 1 ? "Locked. Stamp 1 more route to open it." : `Locked. Stamp ${need} more routes to open it.`));
@@ -150,6 +154,52 @@ function tickRoute() {
   const t = document.querySelector("[data-routetimer]"); if (!t || !st.route) return;
   const left = st.route.left - (Date.now() - st.now);
   if (left <= 0) refresh(); else t.textContent = `On route · ${mmss(left)} left · spawns every 30–90s`;
+}
+// ---------- v1.2: onboarding (guide intro + first signing) and reputation ----------
+function renderOnboard(s) {
+  const box = $("onboard"), O = ONBOARDING;
+  if (!O || !STARTERS.length || s.starter || tab !== "trainer") { box.hidden = true; return; }
+  box.hidden = false; box.textContent = "";
+  const fresh = !s.introSeen && s.stats.caught === 0;
+  const guide = el("div", "guide"), bubble = el("div", "bubble");
+  guide.append(img(`items/${O.guideSprite}.png`, "guidepic", O.guideName), bubble);
+  box.append(guide);
+  if (fresh && obStep < O.steps.length) {
+    bubble.append(el("div", "gname", O.guideName), el("p", null, O.steps[obStep]));
+    const row = el("div", "devrow");
+    const skip = el("button", "btn sm", "Skip");
+    skip.addEventListener("click", () => { obStep = O.steps.length; renderOnboard(st.save); });
+    const last = obStep === O.steps.length - 1;
+    const next = el("button", "btn sm ok", last ? "Pick my first signing" : `Next (${obStep + 1}/${O.steps.length})`);
+    next.addEventListener("click", () => { obStep++; renderOnboard(st.save); });
+    row.append(skip, next); bubble.append(row);
+    return;
+  }
+  bubble.append(el("div", "gname", fresh ? O.guideName : O.lateTitle), el("p", null, fresh ? O.pickTitle : O.lateNote));
+  const picks = el("div", "starters");
+  for (const x of STARTERS) {
+    const b = el("button", "starter"); b.type = "button";
+    b.append(img(`sprites/${s.settings.art}/${x.pid}.png`, "spic", NAMES[x.pid]), el("div", "sname", NAMES[x.pid]), el("div", "small muted", O.pickNote(x.school)));
+    b.addEventListener("click", async () => {
+      for (const q of picks.children) q.disabled = true;
+      const r = await send({ type: "pickStarter", pid: x.pid });
+      if (r?.error) { bubble.append(el("p", "small bad-text", r.error)); for (const q of picks.children) q.disabled = false; return; }
+      await refresh();
+    });
+    picks.append(b);
+  }
+  box.append(picks);
+}
+function renderRep(s) {
+  const box = $("repLine"), R = PACK.reputation; if (!box) return;
+  box.hidden = !R; if (!R) return;
+  const rep = s.rep ?? R.start ?? 50, P = PACK.pitchRules || {};
+  box.textContent = "";
+  const bar = el("div", "xpbar wide"); const f = el("i"); f.style.width = rep + "%"; bar.append(f);
+  const note = !P.investors?.length ? "" : rep < (P.coldHalfAt ?? 0) ? `VCs read your Cold Emails at ${P.coldHalfAt}.`
+    : rep < (P.coldFullAt ?? 0) ? `Cold Emails reach VCs at half strength. Full at ${P.coldFullAt}.` : "VCs take your Cold Emails.";
+  box.append(el("div", "row", null), bar, el("div", "small muted", `Excellents build rep; misses and walk-outs cost it. ${note}`));
+  box.firstChild.append(el("span", null, `${PACK.text.repLabel || "Reputation"} `), el("b", null, `${rep}/100`));
 }
 function renderTasks() {
   const box = $("tasks"); box.textContent = "";

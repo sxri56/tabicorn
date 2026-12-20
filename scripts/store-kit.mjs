@@ -42,6 +42,7 @@ await msg({ type: "debug", op: "pause" });
 for (const op of ["coins", "coins", "coins", "balls", "items"]) await msg({ type: "debug", op });
 for (let i = 0; i < 3; i++) await msg({ type: "debug", op: "level" });
 await msg({ type: "debug", op: "dex", count: 14 });
+await msg({ type: "pickStarter", pid: 73 }); // v1.2: skip the onboarding card in the shots
 const st = (await msg({ type: "state" })).save;
 await msg({ type: "setBuddy", pid: +Object.keys(st.dex)[2] });
 

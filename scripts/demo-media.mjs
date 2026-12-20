@@ -31,6 +31,7 @@ const msg = (m) => ctl.evaluate((m) => chrome.runtime.sendMessage(m), m);
 await msg({ type: "debug", op: "pause" });
 for (const op of ["coins", "balls", "level", "level"]) await msg({ type: "debug", op });
 await msg({ type: "debug", op: "dex", count: 6 });
+await msg({ type: "pickStarter", pid: 73 }); // v1.2: skip the onboarding card
 // buddy in the corner for flavour
 const st = (await msg({ type: "state" })).save;
 await msg({ type: "setBuddy", pid: +Object.keys(st.dex)[1] });

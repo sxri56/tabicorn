@@ -97,7 +97,30 @@ export const ROUTE_GAP_MS = [30e3, 90e3];        // spawns every 30-90s while on
 export const ROUTES = PACK.routes || [];
 // Progressive unlocks: the first `routesOpen` routes (pack order) start open; each stamped route opens the next one.
 export const routesUnlocked = (stamps) => Math.min(ROUTES.length, (PACK.routesOpen ?? ROUTES.length) + ROUTES.filter((r) => stamps?.[r.id]).length);
-export const routeUnlocked = (stamps, id) => { const i = ROUTES.findIndex((r) => r.id === id); return i >= 0 && i < routesUnlocked(stamps); };
+// `starterRoute`: the campus route your starter opened (always open for you).
+export const routeUnlocked = (stamps, id, starterRoute) => { const i = ROUTES.findIndex((r) => r.id === id); return i >= 0 && (i < routesUnlocked(stamps) || id === starterRoute); };
+
+// ---------- v1.2: starters, reputation, pitch rules, legend gate, hard bar (all optional per pack) ----------
+export const STARTERS = PACK.starters || [];
+export const ONBOARDING = PACK.onboarding || null;
+export const REP = PACK.reputation || null;
+export const repOf = (s) => (REP ? Math.min(100, Math.max(0, s.rep ?? REP.start ?? 50)) : 50);
+// Flee-chance multiplier from reputation: linear from fleeAt0 (rep 0) to fleeAt100 (rep 100).
+export const repFleeMult = (rep) => (REP ? REP.fleeAt0 + ((REP.fleeAt100 - REP.fleeAt0) * rep) / 100 : 1);
+// Can this pitch reach this character? { ok, mult } or { ok: false, need, why: "tier" | "cold" }.
+// Blocked pitches aren't spent: the character just says what they want.
+export function pitchCheck(pid, tier, rep, ball) {
+  const P = PACK.pitchRules; if (!P || ball === "b4") return { ok: true, mult: 1 };
+  const need = P.minBall?.[tier];
+  if (need && BALL_ORDER.indexOf(ball) < BALL_ORDER.indexOf(need)) return { ok: false, need, why: "tier" };
+  if (ball === "b1" && (P.investors || []).includes(+pid)) {
+    if (rep < (P.coldHalfAt ?? 0)) return { ok: false, need: "b2", why: "cold" };
+    if (rep < (P.coldFullAt ?? 0)) return { ok: true, mult: 0.5, half: true };
+  }
+  return { ok: true, mult: 1 };
+}
+export const LEGEND_GATE = PACK.legendGate || null;
+export const HARD_BAR = PACK.hardBar || null;
 // Signing a route's whole D-A group earns a one-time stamp. Packs can override the reward.
 // Habitats + secrets (see the pack). Hosts match exactly or as a parent domain (x.com matches m.x.com).
 export const HABITATS = PACK.habitats || [];

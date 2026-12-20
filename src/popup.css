@@ -135,3 +135,18 @@ footer{text-align:center;padding:2px 0 4px}
 .tierhead{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin:6px 0 1px}
 .tierhead .badge{color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.4)}
 .route.locked{opacity:.55;background:#f0f0ea}
+
+/* v1.2 onboarding + reputation */
+.onboard .guide{display:flex;gap:10px;align-items:flex-start}
+.guidepic{width:88px;height:88px;image-rendering:pixelated;flex:none}
+.bubble{flex:1;background:#fff;border:2px solid #202028;padding:8px 10px;box-shadow:2px 2px 0 rgba(0,0,0,.2)}
+.bubble p{margin:4px 0 8px;line-height:1.4}
+.gname{font-weight:800}
+.starters{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.starter{all:unset;cursor:pointer;border:2px solid #202028;background:#fff;padding:6px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
+.starter:hover{background:#fff6c8}
+.starter:disabled{opacity:.5;cursor:default}
+.spic{width:64px;height:64px;image-rendering:pixelated}
+.sname{font-weight:700;font-size:11px}
+.repline{margin-top:8px}
+.repline .row{display:flex;justify-content:space-between}

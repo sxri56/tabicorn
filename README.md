@@ -6,7 +6,7 @@
 
 *Spotted on uwaterloo.ca. Characters spawn on any normal website, and some sites have locals of their own.*
 
-123 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
+124 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
 
 | | | |
 |---|---|---|
@@ -45,6 +45,9 @@ Then load `dist-example/` unpacked the same way.
 - **Economy:** seven rarity tiers (D → C → B → A → S → SS → SSS), four pitch tiers, treats, a spawn lure, a 2× boost, a level-gated shop, duplicate transfers, collection milestones, daily tasks and daily streaks. Clock tricks are guarded against. The design was tuned with a 90-day simulation of light, median and heavy players.
 - **Route mode:** start a 20-minute route for spawns every 30–90 seconds, drawn from that area's own crowd. Two routes start open (SoMa and Sand Hill Road). Sign a route's whole group to stamp it, and each stamp unlocks the next route, from SF Bay neighborhoods to campuses like Waterloo, Berkeley and Stanford.
 - **Rolodex:** grouped by rarity, D up to SSS, with a signed count per tier.
+- **First signing:** on install, the AI Research Scientist walks you through the game and you pick a starter: the Waterloo, Berkeley or MIT intern. Your school's campus route opens from day one.
+- **Reputation:** Excellent pitches build it, misses and walk-outs cost it. High rep makes characters less likely to walk, and VCs start reading your Cold Emails.
+- **Picky legends:** S-tier wants a Warm Intro or better, SS and SSS only take Term Sheets, and they only show up once you've stamped a route. Their sweet spot shrinks and drifts every time you whiff, and the SSS throws a fake-out.
 - **Habitats and secrets:** some sites have locals who show up more often there, plus a few hidden characters tied to particular pages and times of day.
 - **Buddy:** a draggable corner companion that reacts to spawns and catches and earns coins for active browsing (daily cap, no idle farming).
 - **Backup:** export/import with full validation of the imported file.
