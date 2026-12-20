@@ -9,6 +9,7 @@ await p.goto(sw.url().replace("sw.js", "popup.html"));
 const msg = (m) => p.evaluate((m) => chrome.runtime.sendMessage(m), m);
 for (const op of ["coins", "coins", "balls", "items", "level", "level", "dex", "dex", "dex"]) await msg({ type: "debug", op });
 await msg({ type: "use", item: "boost" });
+await msg({ type: "pickStarter", pid: 73 }); // v1.2: past the onboarding gate (packs without starters just say no)
 await p.reload(); await p.waitForTimeout(500);
 for (const t of ["trainer", "dex", "store", "bag", "settings"]) {
   await p.click(`[data-tab=${t}]`); await p.waitForTimeout(300);

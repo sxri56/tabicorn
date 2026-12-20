@@ -377,12 +377,13 @@ import { CSS } from "./game.css.js";
     if (P?.minBall?.[enc.tier]) intro.push((T.needPitch || ((n, i) => `${n} only takes a ${i} or better.`))(info.name, BALLS[P.minBall[enc.tier]].name));
     else if ((P?.investors || []).includes(+enc.pid) && rep < (P.coldHalfAt ?? 0)) intro.push((T.coldIgnored || ((n, rp, at) => `${n} ignores Cold Emails until your rep is ${at} (now ${rp}).`))(info.name, rep, P.coldHalfAt));
     const TIP = "Tip: click (or press Space) when the line is in the GOLD middle. Gold = Excellent = best odds.";
+    let acted = false, hintT = 0; // any pitch attempt cancels the delayed intro hint, so it can't overwrite a reply
     say(intro.join("  ")).then(() => {
-      if (state !== "aim") return;
+      if (state !== "aim" || acted) return;
       if (r.tutorial) {
-        setTimeout(() => state === "aim" && say(TIP), 700);
+        hintT = setTimeout(() => state === "aim" && !acted && say(TIP), 700);
         if (!RM) bar.animate([{ boxShadow: "0 0 0 0 rgba(242,194,48,0)" }, { boxShadow: "0 0 0 5px rgba(242,194,48,.9)" }, { boxShadow: "0 0 0 0 rgba(242,194,48,0)" }], { duration: 900, iterations: 4, delay: 700 });
-      } else setTimeout(() => state === "aim" && say(T.aim), 900);
+      } else hintT = setTimeout(() => state === "aim" && !acted && say(T.aim), 900);
     });
     const gifts = (rw) => Object.entries(rw).map(([k, v]) => (k === "coins" ? `+${v}¢` : `+${v} ${ITEMS[k].name}`)).join(" ");
     const taskLines = (list) => (list || []).map((t) => `TASK DONE! ${t.label}  ${gifts(t.reward)}`);
@@ -422,6 +423,7 @@ import { CSS } from "./game.css.js";
     // --- throw sequence ---
     async function throwBall() {
       if (state !== "aim" || !(inv[sel] > 0)) return;
+      acted = true; clearTimeout(hintT);
       const gate = pitchCheck(enc.pid, enc.tier, rep, sel);
       if (!gate.ok) { sayBlocked(gate); return; } // nothing spent; keep aiming
       state = "throw"; panel.classList.add("busy"); stopAim();

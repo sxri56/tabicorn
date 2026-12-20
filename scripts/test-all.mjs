@@ -4,7 +4,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import net from "node:net";
 
-const SUITES = ["test/e2e.mjs", "test/e2e-stage2.mjs", "test/e2e-stage3.mjs", "test/e2e-stage4.mjs", "test/e2e-status.mjs", "test/e2e-routes.mjs", "test/e2e-habitats.mjs", "test/e2e-traits.mjs"];
+const SUITES = ["test/e2e.mjs", "test/e2e-stage2.mjs", "test/e2e-stage3.mjs", "test/e2e-stage4.mjs", "test/e2e-status.mjs", "test/e2e-routes.mjs", "test/e2e-habitats.mjs", "test/e2e-traits.mjs", "test/e2e-onboarding.mjs"];
 const up = () => new Promise((res) => { const c = net.connect(8765, "127.0.0.1", () => { c.end(); res(true); }); c.on("error", () => res(false)); });
 
 console.log("building dist/ + dist-test/ ...");

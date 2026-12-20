@@ -131,7 +131,7 @@ check("buddy idle cost ≤ 5 ms/min script", scriptMs <= 5, `${scriptMs.toFixed(
 
 // popup with buddy
 await ctl.bringToFront(); await ctl.setViewportSize({ width: 380, height: 640 }); await ctl.reload(); await ctl.waitForTimeout(600);
-await ctl.click("[data-tab=trainer]"); await ctl.waitForTimeout(300);
+await ctl.evaluate(() => document.querySelector("[data-tab=trainer]")?.click()); await ctl.waitForTimeout(300);
 await ctl.screenshot({ path: "test/shots/s3-popup-buddy.png" });
 
 console.log("\nSUMMARY:", results.filter(Boolean).length, "/", results.length, "passed");

@@ -724,6 +724,7 @@ async function pickStarter({ pid }) {
     const st = STARTERS.find((x) => x.pid === +pid);
     if (!st || !TIER_OF[st.pid]) return { error: "Not a starter" };
     s.starter = { pid: st.pid, route: st.route, at: n }; s.introSeen = true;
+    if (s.stats.spawns === 0 && n >= s.snoozeUntil) s.nextSpawnAt = Math.min(s.nextSpawnAt, n + rand(...ECON.firstSpawnMs)); // first spawn soon after the pick
     const d = s.dex[st.pid] || (s.dex[st.pid] = { c: 0, s: 0, f: n });
     d.c++;
     s.recent.unshift({ pid: st.pid, shiny: false, ts: n }); s.recent.length = Math.min(s.recent.length, 12);

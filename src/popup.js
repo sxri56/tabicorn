@@ -23,6 +23,7 @@ function fmtWait(ms) {
 }
 
 let obStep = 0; // onboarding: which guide step is showing
+let justPicked = false; // show the "spawns are on" card once, right after the first signing
 let st = null, tab = welcome ? "trainer" : (localStorage.getItem("pkbTab") || "trainer");
 let dexFilter = "all", selected = null, currentHost = "";
 const openRegions = new Set();
@@ -69,9 +70,12 @@ async function refresh() { st = await send({ type: "state" }); render(); }
 function render() {
   if (!st) return;
   const s = st.save;
+  // v1.2: until the first signing is picked, the guide is the only thing on screen (welcome tab and popup alike)
+  const gated = !!ONBOARDING && STARTERS.length > 0 && !s.starter;
+  document.body.classList.toggle("gated", gated);
   renderOnboard(s);
-  // on the welcome page, ask for site access only after the first signing is picked
-  $("perm").hidden = st.sites || (welcome && !!ONBOARDING && STARTERS.length > 0 && !s.starter);
+  $("perm").hidden = st.sites || gated;
+  renderReady();
   $("devBadge").hidden = $("devtools").hidden = !st.dev;
   $("hdrCoins").textContent = s.coins.toLocaleString();
   ({ trainer: renderTrainer, dex: renderDex, store: renderStore, bag: renderBag, settings: renderSettings })[tab]?.(s);
@@ -158,7 +162,7 @@ function tickRoute() {
 // ---------- v1.2: onboarding (guide intro + first signing) and reputation ----------
 function renderOnboard(s) {
   const box = $("onboard"), O = ONBOARDING;
-  if (!O || !STARTERS.length || s.starter || tab !== "trainer") { box.hidden = true; return; }
+  if (!O || !STARTERS.length || s.starter) { box.hidden = true; return; }
   box.hidden = false; box.textContent = "";
   const fresh = !s.introSeen && s.stats.caught === 0;
   const guide = el("div", "guide"), bubble = el("div", "bubble");
@@ -184,11 +188,22 @@ function renderOnboard(s) {
       for (const q of picks.children) q.disabled = true;
       const r = await send({ type: "pickStarter", pid: x.pid });
       if (r?.error) { bubble.append(el("p", "small bad-text", r.error)); for (const q of picks.children) q.disabled = false; return; }
+      justPicked = true; showTab("trainer");
       await refresh();
     });
     picks.append(b);
   }
   box.append(picks);
+}
+// After the pick: if site access is already on, say spawns are live (otherwise the "Turn on spawns" card shows).
+function renderReady() {
+  const box = $("ready");
+  box.hidden = !(justPicked && st.sites);
+  if (box.hidden) return;
+  box.textContent = "";
+  const ok = el("button", "btn big", "Let's go");
+  ok.addEventListener("click", () => { justPicked = false; render(); });
+  box.append(el("h2", null, "You're in."), el("p", null, `Spawns are on. Browse normally: your first ${PACK.creature} shows up within a minute.`), ok);
 }
 function renderRep(s) {
   const box = $("repLine"), R = PACK.reputation; if (!box) return;

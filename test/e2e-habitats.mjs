@@ -84,6 +84,7 @@ for (let i = 0; i < 8 && !bonus; i++) {
 check("catching on home turf pays a Habitat bonus", bonus);
 await msg({ type: "debug", op: "fakeHost" });
 
+await msg({ type: "pickStarter", pid: 73 }); // v1.2: past the onboarding gate so the stats are on screen
 await ctl.reload(); await ctl.waitForTimeout(400);
 check("popup stats show Secrets found", await ctl.evaluate(() => /Secrets found\s*1\//.test(document.body.innerText)));
 
