@@ -45,7 +45,16 @@ await msg({ type: "debug", op: "dex", count: 14 });
 const st = (await msg({ type: "state" })).save;
 await msg({ type: "setBuddy", pid: +Object.keys(st.dex)[2] });
 
-const page = await ctx.newPage(); await page.goto(DEMO); await page.bringToFront();
+// backdrop: the University of Waterloo homepage by default (KIT_URL=local uses the bundled sample page); falls back if it won't load
+const SITE = process.env.KIT_URL === "local" ? DEMO : process.env.KIT_URL || "https://uwaterloo.ca/";
+const page = await ctx.newPage();
+try {
+  await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 20000 });
+  if (/consent\.|\/sorry\//.test(page.url())) throw new Error("consent or bot wall");
+} catch (e) { console.log(`couldn't use ${SITE} (${e.message}), using the sample page`); await page.goto(DEMO); }
+await page.bringToFront(); await page.waitForTimeout(1500);
+for (const t of [/^accept all/i, /^reject all/i, /^accept/i, /^got it/i]) { const b = page.getByRole("button", { name: t }).first(); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await page.waitForTimeout(600); break; } }
+await page.evaluate(() => document.activeElement?.blur());
 const caption = (text) => page.evaluate((t) => {
   document.getElementById("kitcap")?.remove();
   const d = document.createElement("div"); d.id = "kitcap"; d.textContent = t;
@@ -55,7 +64,7 @@ const caption = (text) => page.evaluate((t) => {
 const shot = (n) => page.screenshot({ path: `${KIT}/screenshot-${n}.png` });
 
 // screenshot 1: a character appears on a normal page (+ the buddy in the corner)
-await msg({ type: "spawnHere", tier: "a" }); await page.bringToFront();
+await msg({ type: "spawnHere", pid: +(process.env.KIT_PID || 77) }); await page.bringToFront(); // 77 = The Co-op Legend (Waterloo)
 await page.locator(".mon-btn").waitFor(); await page.waitForTimeout(1600);
 await caption("Founders, VCs and startup legends show up on the pages you browse");
 await shot(1);
@@ -67,9 +76,10 @@ await shot(2);
 await page.keyboard.press("4");
 await page.evaluate(() => new Promise((res) => { const r = document.querySelector("pkb-root").shadowRoot, c = r.querySelector(".cursor"), b = r.querySelector(".bar"); const f = () => { const x = parseFloat((c.style.transform.match(/translateX\(([-\d.]+)px/) || [])[1] || 0) / (b.clientWidth - 4); Math.abs(x - 0.5) < 0.02 ? res() : requestAnimationFrame(f); }; f(); }));
 await page.keyboard.press("Space");
-await page.locator(".cont").waitFor({ timeout: 20000 }); await page.waitForTimeout(250);
+await page.getByText(/Signed!/).first().waitFor({ timeout: 20000 }); await page.waitForTimeout(350); // the signed moment, before any task toast
 await caption("Sign them, earn coins, level up");
 await shot(3);
+await page.locator(".cont").waitFor({ timeout: 20000 });
 await page.keyboard.press("Enter"); await page.waitForTimeout(700);
 
 // popup captures (dev bits hidden)
