@@ -3,11 +3,12 @@
 //      no source maps / dev files, no remote code or network calls, no dev-only handlers
 //   2. browser (skip with --static): loads the unpacked zip as-is (service worker starts, popup renders,
 //      debug intents refused), then a copy with site access pre-granted runs test/release-smoke.mjs
-//      (needs `npm run fixtures` running in another terminal).
+//      (starts the fixtures server on :8765 itself if it isn't already running).
 // usage: node scripts/verify-zip.mjs [path/to.zip] [--static]
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, readdirSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -40,6 +41,8 @@ console.log(`\n${zip}: ${names.length} files, ${(buf.length / 1024).toFixed(0)} 
 check("manifest.json at the zip root", names.includes("manifest.json"));
 const m = JSON.parse(entries["manifest.json"]?.toString() || "{}");
 check("Manifest V3", m.manifest_version === 3);
+check(`description fits the store limit (${(m.description || "").length}/132)`, (m.description || "").length > 0 && m.description.length <= 132);
+check(`name fits the store limit (${(m.name || "").length}/75)`, (m.name || "").length > 0 && m.name.length <= 75);
 check(`version ${m.version} matches package.json`, m.version === pkg.version);
 check("permissions are exactly storage + scripting", JSON.stringify([...(m.permissions || [])].sort()) === JSON.stringify(["scripting", "storage"]), JSON.stringify(m.permissions));
 check("no install-time host_permissions (site access is optional only)", !m.host_permissions);
@@ -79,8 +82,16 @@ if (!staticOnly) {
   const granted = out + "-granted";
   execFileSync(process.execPath, ["scripts/make-test-build.mjs", out, granted], { stdio: "inherit" });
   mkdirSync("test/shots", { recursive: true });
+  // start the local test pages unless `npm run fixtures` is already running
+  const up = () => new Promise((res) => { const c = net.connect(8765, "127.0.0.1", () => { c.end(); res(true); }); c.on("error", () => res(false)); });
+  let server = null;
+  if (!(await up())) {
+    server = spawn(process.execPath, ["test/server.mjs"], { stdio: "ignore" });
+    for (let i = 0; i < 50 && !(await up()); i++) await new Promise((r) => setTimeout(r, 100));
+  }
   try { execFileSync(process.execPath, ["test/release-smoke.mjs"], { stdio: "inherit", env: { ...process.env, EXT_DIR: granted } }); }
-  catch { fails++; console.log("  FAIL release smoke test crashed (is `npm run fixtures` running?)"); }
+  catch { fails++; console.log("  FAIL release smoke test crashed"); }
+  finally { server?.kill(); }
 }
 console.log(fails ? `\n✗ ${fails} check(s) failed` : `\n✓ ${zip} is ready to upload`);
 process.exit(fails ? 1 : 0);

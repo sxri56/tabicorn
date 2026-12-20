@@ -34,7 +34,7 @@ npm install
 npm run example          # throwaway example art (if you have no pack of your own)
 npm run build            # dev build of your .pack / Tabicorn / example pack -> dist/ (+ dist-test/ for tests)
 npm run release          # store build of Tabicorn (private pack) + IP guard + upload zip
-npm run verify-zip       # check the exact upload zip (static + browser; needs `npm run fixtures`)
+npm run verify-zip       # check the exact upload zip (static + browser; starts its own test server)
 npm run fixtures         # local test pages (keep running), then:
 npm test && npm run test:stage2 && npm run test:status && npm run test:stage3 && npm run test:stage4
 ```
