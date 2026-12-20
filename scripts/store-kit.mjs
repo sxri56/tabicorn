@@ -56,13 +56,31 @@ try {
 await page.bringToFront(); await page.waitForTimeout(1500);
 for (const t of [/^accept all/i, /^reject all/i, /^accept/i, /^got it/i]) { const b = page.getByRole("button", { name: t }).first(); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await page.waitForTimeout(600); break; } }
 await page.evaluate(() => document.activeElement?.blur());
+// blur photos on real sites (they often show real people); logos and icons stay sharp
+const blurPhotos = () => page.url() === DEMO ? null : page.evaluate(() => {
+  for (const e of document.querySelectorAll("img, picture, video, iframe")) {
+    const r = e.getBoundingClientRect();
+    if (r.width >= 160 && r.height >= 120) e.style.filter = "blur(16px)";
+  }
+  for (const e of document.querySelectorAll("body *")) {
+    if (e.dataset.kitBlur || e.closest("pkb-root, pkb-buddy, #kitcap")) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 160 || r.height < 120 || getComputedStyle(e).backgroundImage === "none" || !/url\(/.test(getComputedStyle(e).backgroundImage)) continue;
+    e.dataset.kitBlur = "1";
+    const o = document.createElement("div");
+    o.style.cssText = "position:absolute;inset:0;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);pointer-events:none;z-index:0";
+    if (getComputedStyle(e).position === "static") e.style.position = "relative";
+    e.prepend(o);
+  }
+});
+await blurPhotos(); await page.waitForTimeout(400);
 const caption = (text) => page.evaluate((t) => {
   document.getElementById("kitcap")?.remove();
   const d = document.createElement("div"); d.id = "kitcap"; d.textContent = t;
-  d.style.cssText = "position:fixed;left:0;right:0;bottom:0;padding:18px 0;text-align:center;font:700 26px/1.2 system-ui,sans-serif;color:#fff;background:linear-gradient(transparent,rgba(20,20,30,.82) 40%);z-index:1;pointer-events:none";
+  d.style.cssText = "position:fixed;left:0;right:0;bottom:0;padding:18px 0;text-align:center;font:700 26px/1.2 system-ui,sans-serif;color:#fff;background:linear-gradient(transparent,rgba(20,20,30,.82) 40%);z-index:2147483000;pointer-events:none";
   document.body.append(d);
 }, text);
-const shot = (n) => page.screenshot({ path: `${KIT}/screenshot-${n}.png` });
+const shot = async (n) => { await blurPhotos(); await page.waitForTimeout(150); return page.screenshot({ path: `${KIT}/screenshot-${n}.png` }); };
 
 // screenshot 1: a character appears on a normal page (+ the buddy in the corner)
 await msg({ type: "spawnHere", pid: +(process.env.KIT_PID || 77) }); await page.bringToFront(); // 77 = The Co-op Legend (Waterloo)
