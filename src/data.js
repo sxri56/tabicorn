@@ -121,6 +121,12 @@ export function pitchCheck(pid, tier, rep, ball) {
 }
 export const LEGEND_GATE = PACK.legendGate || null;
 export const HARD_BAR = PACK.hardBar || null;
+
+// ---------- v1.3: per-site access ----------
+// Hosts offered as a one-click "just a few sites" grant (pack-defined; none = only "everywhere" + per-site later).
+export const SITE_PACK = PACK.sitePack || [];
+// Match patterns for one site, subdomains included (IPs / single-label hosts get an exact pattern only).
+export const sitePatterns = (host) => (/^[\d.]+$/.test(host) || !host.includes(".") ? [`*://${host}/*`] : [`*://${host}/*`, `*://*.${host}/*`]);
 // Signing a route's whole D-A group earns a one-time stamp. Packs can override the reward.
 // Habitats + secrets (see the pack). Hosts match exactly or as a parent domain (x.com matches m.x.com).
 export const HABITATS = PACK.habitats || [];

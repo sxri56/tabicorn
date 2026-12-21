@@ -61,7 +61,7 @@ Then load `dist-example/` unpacked the same way.
 | Game code | ~27 KB, injected only into the tab where something spawns |
 | Long tasks at spawn / catch screen | none |
 
-Permissions: `storage` and `scripting`, plus **optional** site access requested from the welcome page. No `tabs`, no `web_accessible_resources` (sprites are sent from the service worker, so pages can't fingerprint the extension). There are no network requests at all.
+Permissions: `storage`, `scripting` and `activeTab` (lets the popup see which site you're on, only when you open it), plus **optional** site access: a few sites, any single site you add from the popup, or everywhere. Nothing is asked for until after a practice catch on the welcome page. No `tabs`, no `web_accessible_resources` (sprites are sent from the service worker, so pages can't fingerprint the extension). There are no network requests at all.
 
 ## Architecture
 

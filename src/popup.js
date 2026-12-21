@@ -1,4 +1,4 @@
-import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS, STARTERS, ONBOARDING } from "./data.js";
+import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS, STARTERS, ONBOARDING, SITE_PACK, sitePatterns } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 const ORIGINS = ["http://*/*", "https://*/*"];
@@ -23,7 +23,7 @@ function fmtWait(ms) {
 }
 
 let obStep = 0; // onboarding: which guide step is showing
-let justPicked = false; // show the "spawns are on" card once, right after the first signing
+let justPicked = false, practiceSkipped = false; // show the "spawns are on" card once, right after the first signing
 let st = null, tab = welcome ? "trainer" : (localStorage.getItem("pkbTab") || "trainer");
 let dexFilter = "all", selected = null, currentHost = "";
 const openRegions = new Set();
@@ -40,7 +40,7 @@ $("tabs").addEventListener("click", (e) => { if (e.target.dataset.tab) showTab(e
 
 // ---------- spawn status for the current tab ----------
 const STATUS_TEXT = {
-  "no-permission": () => "Site access is off. Click \"Turn on spawns\" above.",
+  "no-permission": (d) => (d.anySites ? `${PACK.gameName} isn't on ${d.host} yet.` : "Site access is off. Pick where they show up above."),
   "not-injectable": () => "Chrome doesn't let extensions draw on this page (chrome:// pages, New Tab, Web Store, PDFs). Switch to a normal website.",
   blocked: (d) => `${d.host} is on your blocked list.`,
   snoozed: () => "Spawns are snoozed.",
@@ -62,7 +62,10 @@ async function checkStatus() {
   if (d.status === "blocked") act("Unblock", () => send({ type: "block", host: d.host, on: false }));
   if (d.status === "snoozed") act("Resume", () => send({ type: "snooze", minutes: 0 }));
   if (d.status === "no-loader") act("Fix this tab", () => send({ type: "fixTab" }));
-  if (d.status === "no-permission") box.hidden = true; // the big yellow card already says it
+  if (d.status === "no-permission") {
+    if (!d.anySites || !d.injectable || !d.host) { box.hidden = true; return; } // the big card handles first access
+    act("Play on this site", () => chrome.permissions.request({ origins: sitePatterns(d.host) })); // one-site prompt
+  }
 }
 
 // ---------- render ----------
@@ -74,7 +77,9 @@ function render() {
   const gated = !!ONBOARDING && STARTERS.length > 0 && !s.starter;
   document.body.classList.toggle("gated", gated);
   renderOnboard(s);
-  $("perm").hidden = st.sites || gated;
+  const practicing = renderPractice(s, gated);
+  $("perm").hidden = st.sites || gated || practicing;
+  renderPerm();
   renderReady();
   $("devBadge").hidden = $("devtools").hidden = !st.dev;
   $("hdrCoins").textContent = s.coins.toLocaleString();
@@ -204,6 +209,56 @@ function renderReady() {
   const ok = el("button", "btn big", "Let's go");
   ok.addEventListener("click", () => { justPicked = false; render(); });
   box.append(el("h2", null, "You're in."), el("p", null, `Spawns are on. Browse normally: your first ${PACK.creature} shows up within a minute.`), ok);
+}
+// v1.3: a practice signing on the welcome page, before Chrome asks for any site access.
+function renderPractice(s, gated) {
+  const box = $("practice"), O = ONBOARDING;
+  const show = !!O && welcome && !gated && !!s.starter && s.stats.caught === 0 && !practiceSkipped && !st.enc?.practice;
+  box.hidden = !show;
+  if (!show) return !!(welcome && st.enc?.practice && s.stats.caught === 0); // mid-practice: keep the site question for after
+  box.textContent = "";
+  const guide = el("div", "guide"), bubble = el("div", "bubble");
+  guide.append(img(`items/${O.guideSprite}.png`, "guidepic", O.guideName), bubble);
+  bubble.append(el("div", "gname", O.guideName), el("p", null, O.practiceText || "Let's try one right here. When they show up, click them, then hit Space when the line is in the GOLD middle."));
+  const row = el("div", "devrow");
+  const go = el("button", "btn sm ok", "Spawn a practice signing"), skip = el("button", "btn sm", "Skip");
+  go.addEventListener("click", async () => {
+    go.disabled = true;
+    try {
+      if (!globalThis.__pkbGame) await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "game.js"; sc.onload = res; sc.onerror = rej; document.head.append(sc); });
+      const r = await send({ type: "practice" });
+      if (r?.error) { bubble.append(el("p", "small bad-text", r.error)); go.disabled = false; return; }
+      box.hidden = true;
+      globalThis.__pkbGame.spawn(r);
+    } catch { bubble.append(el("p", "small bad-text", "Couldn't start the practice round.")); go.disabled = false; }
+  });
+  skip.addEventListener("click", () => { practiceSkipped = true; render(); });
+  row.append(go, skip); bubble.append(row); box.append(guide);
+  return true;
+}
+// v1.3: "just a few sites" (pack list) vs "everywhere"
+function renderPerm() {
+  const has = SITE_PACK.length > 0;
+  $("grantPack").hidden = $("packList").hidden = !has;
+  if (has) $("packList").textContent = "Starts with " + SITE_PACK.join(", ") + ".";
+}
+function renderSites(s) {
+  const now = $("sitesNow"), ul = $("siteList"), acts = $("siteActs");
+  now.textContent = ""; ul.textContent = ""; acts.textContent = "";
+  if (!st.sites) now.textContent = "Nowhere yet. Pick sites on the Scout tab, or open a site and hit \"Play on this site\".";
+  else if (st.allSites) now.textContent = "Everywhere (every normal website).";
+  else {
+    now.textContent = `On ${st.siteHosts.length} site${st.siteHosts.length === 1 ? "" : "s"}:`;
+    for (const h of st.siteHosts) {
+      const li = el("li", null, h + " "), x = el("button", "btn sm", "Remove");
+      x.addEventListener("click", async () => { await chrome.permissions.remove({ origins: sitePatterns(h) }); refresh(); });
+      li.append(x); ul.append(li);
+    }
+  }
+  const add = (label, origins, cls = "btn sm ok") => { const b = el("button", cls, label); b.addEventListener("click", async () => { await chrome.permissions.request({ origins }); refresh(); }); acts.append(b); };
+  if (!st.allSites && currentHost && /\./.test(currentHost) && !st.siteHosts.includes(currentHost)) add(`Add ${currentHost}`, sitePatterns(currentHost));
+  if (!st.allSites && SITE_PACK.some((h) => !st.siteHosts.includes(h))) add("Add the starter sites", SITE_PACK.flatMap(sitePatterns), "btn sm");
+  if (!st.allSites) add("Play everywhere", ORIGINS, "btn sm");
 }
 function renderRep(s) {
   const box = $("repLine"), R = PACK.reputation; if (!box) return;
@@ -365,6 +420,7 @@ function renderBag(s) {
 }
 
 function renderSettings(s) {
+  renderSites(s);
   $("sound").checked = !s.settings.muted;
   $("pace").value = s.settings.pace;
   $("art").value = s.settings.art;
@@ -394,17 +450,19 @@ function flash(id, text, good) {
 }
 
 // ---------- events ----------
-$("grant").addEventListener("click", async () => {
-  const ok = await chrome.permissions.request({ origins: ORIGINS });
+async function grantSites(origins) {
+  const ok = await chrome.permissions.request({ origins });
   if (ok && welcome) {
     $("perm").textContent = "";
-    $("perm").append(el("p", null, `You're all set! Browse normally: your first wild ${PACK.creature} shows up within a minute. You can close this tab.`));
+    $("perm").append(el("p", null, `You're all set! Browse normally: your first wild ${PACK.creature} shows up within a minute. Want them somewhere else too? Open ${PACK.gameName} on that site and hit "Play on this site". You can close this tab.`));
     $("perm").hidden = false;
     $("perm").classList.add("done");
     return;
   }
   refresh();
-});
+}
+$("grant").addEventListener("click", () => grantSites(ORIGINS));
+$("grantPack").addEventListener("click", () => grantSites(SITE_PACK.flatMap(sitePatterns)));
 $("sound").addEventListener("change", (e) => send({ type: "setting", key: "muted", value: !e.target.checked }));
 if (__DEV__) for (const k of TIER_ORDER) $("tier").append(el("option", null, TIERS[k].label, { value: k }));
 for (const k of PACE_ORDER) $("pace").append(el("option", null, PACES[k].label, { value: k }));

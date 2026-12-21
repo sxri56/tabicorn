@@ -44,6 +44,29 @@ await pop.locator("#ready .btn").click(); await pop.waitForTimeout(200);
 check("Let's go dismisses the prompt", await pop.locator("#ready").isHidden());
 check("starter's campus route open in the popup", await pop.evaluate(() => [...document.querySelectorAll("#routes .route")].filter((r) => !r.classList.contains("locked")).length) >= 3);
 
+log("practice signing on the welcome page (v1.3)");
+const w = await ctx.newPage(); await w.goto(sw.url().replace("sw.js", "popup.html?welcome=1")); await w.bringToFront(); await w.waitForTimeout(700);
+check("practice card shows after the pick", await w.locator("#practice").isVisible());
+await w.locator("#practice .btn.ok").click();
+const practiceUp = await w.locator(".mon-btn").waitFor({ timeout: 10000 }).then(() => true, () => false);
+check("practice spawn appears on the welcome page", practiceUp);
+let practiced = false;
+if (practiceUp) {
+  const enc = (await msg({ type: "state" })).enc;
+  check("practice is from the starter's home crowd, lowest tier", !!enc?.practice && enc.tier === "d", JSON.stringify({ pid: enc?.pid, tier: enc?.tier }));
+  await w.locator(".mon-btn").click(); await w.locator(".panel").waitFor(); await w.waitForTimeout(2600);
+  for (let i = 0; i < 8 && !practiced; i++) {
+    await w.evaluate(() => new Promise((res) => { const r = document.querySelector("pkb-root").shadowRoot, c = r.querySelector(".cursor"), b = r.querySelector(".bar"); const f = () => { const x = parseFloat((c.style.transform.match(/translateX\(([-\d.]+)px/) || [])[1] || 0) / (b.clientWidth - 4); Math.abs(x - 0.5) < 0.03 ? res() : requestAnimationFrame(f); }; f(); }));
+    await w.keyboard.press("Space"); await w.waitForTimeout(6500);
+    practiced = (await msg({ type: "state" })).save.stats.caught === 1;
+  }
+}
+check("practice catch signs them (first catch can't fail)", practiced);
+await w.keyboard.press("Enter").catch(() => {}); await w.waitForTimeout(600);
+check("practice card gone after the first signing", await w.locator("#practice").isHidden());
+check("a second practice is refused", !!(await w.evaluate(() => chrome.runtime.sendMessage({ type: "practice" }))).error);
+await w.close();
+
 log("pitch rules in the catch screen");
 await msg({ type: "debug", op: "balls" }); // stock every pitch type
 const page = await ctx.newPage(); await page.goto("http://127.0.0.1:8765/basic.html"); await page.bringToFront();

@@ -44,7 +44,7 @@ check("Manifest V3", m.manifest_version === 3);
 check(`description fits the store limit (${(m.description || "").length}/132)`, (m.description || "").length > 0 && m.description.length <= 132);
 check(`name fits the store limit (${(m.name || "").length}/75)`, (m.name || "").length > 0 && m.name.length <= 75);
 check(`version ${m.version} matches package.json`, m.version === pkg.version);
-check("permissions are exactly storage + scripting", JSON.stringify([...(m.permissions || [])].sort()) === JSON.stringify(["scripting", "storage"]), JSON.stringify(m.permissions));
+check("permissions are exactly storage + scripting + activeTab", JSON.stringify([...(m.permissions || [])].sort()) === JSON.stringify(["activeTab", "scripting", "storage"]), JSON.stringify(m.permissions));
 check("no install-time host_permissions (site access is optional only)", !m.host_permissions);
 check("optional site access is http/https only", (m.optional_host_permissions || []).every((h) => /^https?:\/\/\*\/\*$/.test(h)));
 check("no content_scripts, web_accessible_resources, externally_connectable", !m.content_scripts && !m.web_accessible_resources && !m.externally_connectable);

@@ -74,6 +74,7 @@ function migrate(s) {
   if (REP) s.rep = repOf(s);                                       // v1.2: reputation 0-100
   if (!STARTERS.some((x) => x.pid === s.starter?.pid)) s.starter = null; // v1.2: { pid, route, at }
   s.introSeen = !!s.introSeen;
+  s.sitesOnce = !!s.sitesOnce;                                   // v1.3: first site grant pulls the first spawn close
   s.v = SCHEMA;
   return s;
 }
@@ -145,9 +146,27 @@ async function itemSprites(keys) {
 }
 
 // ---------- content script registration (optional host permission) ----------
-async function hasSites() {
+// v1.3: site access can be everywhere (ORIGINS) or just some sites the player granted.
+async function grantedOrigins() {
+  try { return ((await chrome.permissions.getAll()).origins || []).filter((o) => /^(\*|https?):\/\//.test(o)); } catch { return []; }
+}
+async function allSites() {
   try { return await chrome.permissions.contains({ origins: ORIGINS }); } catch { return false; }
 }
+async function hasSites() { return (await grantedOrigins()).length > 0; }
+// What the content scripts should match: everything, or exactly the granted sites.
+async function siteMatches() { return (await allSites()) ? ORIGINS : await grantedOrigins(); }
+// "*://*.x.com/*" -> "x.com" (for the popup's site list)
+// Does a granted pattern list cover this page? (checked against real grants, not the popup's temporary activeTab access)
+function covers(patterns, url) {
+  let u; try { u = new URL(url); } catch { return false; }
+  return patterns.some((p) => {
+    const m = p.match(/^(\*|https?):\/\/([^/]+)\//); if (!m || (m[1] !== "*" && m[1] + ":" !== u.protocol)) return false;
+    const h = m[2];
+    return h === "*" || u.hostname === h || (h.startsWith("*.") && (u.hostname === h.slice(2) || u.hostname.endsWith(h.slice(1))));
+  });
+}
+const hostOfPattern = (p) => (p.match(/^[^:]+:\/\/(?:\*\.)?([^/]+)\//) || [])[1] || "";
 // IPs / single-label hosts get an exact pattern only (a "*." wildcard isn't valid for them).
 const excludesFor = (blocked) => blocked.flatMap((h) => (/^[\d.]+$/.test(h) || !h.includes(".") ? [`*://${h}/*`] : [`*://${h}/*`, `*://*.${h}/*`]));
 async function ensureRegistration() {
@@ -158,7 +177,7 @@ async function ensureRegistration() {
     return false;
   }
   const s = await load();
-  const def = { id: SCRIPT_ID, matches: ORIGINS, excludeMatches: excludesFor(s.settings.blocked), js: ["loader.js"], runAt: "document_idle", allFrames: false, persistAcrossSessions: true };
+  const def = { id: SCRIPT_ID, matches: await siteMatches(), excludeMatches: excludesFor(s.settings.blocked), js: ["loader.js"], runAt: "document_idle", allFrames: false, persistAcrossSessions: true };
   const apply = (d) => (regs.length ? chrome.scripting.updateContentScripts([d]) : chrome.scripting.registerContentScripts([d]));
   // Never let one bad exclude pattern switch spawns off everywhere: fall back to no excludes
   // (claim() still refuses blocked hosts).
@@ -171,7 +190,7 @@ async function registerBuddy(s, injectNow = false) {
   const want = !!s.buddy?.pid && !s.buddy.hidden && (await hasSites());
   const regs = await chrome.scripting.getRegisteredContentScripts({ ids: [BUDDY_ID] });
   if (!want) { if (regs.length) await chrome.scripting.unregisterContentScripts({ ids: [BUDDY_ID] }); return; }
-  const def = { id: BUDDY_ID, matches: ORIGINS, excludeMatches: excludesFor(s.settings.blocked), js: ["buddy.js"], runAt: "document_idle", allFrames: false, persistAcrossSessions: true };
+  const def = { id: BUDDY_ID, matches: await siteMatches(), excludeMatches: excludesFor(s.settings.blocked), js: ["buddy.js"], runAt: "document_idle", allFrames: false, persistAcrossSessions: true };
   const apply = (d) => (regs.length ? chrome.scripting.updateContentScripts([d]) : chrome.scripting.registerContentScripts([d]));
   try { await apply(def); } catch { delete def.excludeMatches; await apply(def); }
   if (injectNow || !regs.length) {
@@ -212,7 +231,8 @@ chrome.runtime.onStartup.addListener(async () => {
 chrome.permissions.onAdded.addListener(async () => {
   await ensureRegistration();
   await injectExisting();
-  await mutate((s) => { if (s.stats.spawns === 0) s.nextSpawnAt = Date.now() + rand(...ECON.firstSpawnMs); });
+  // the first time any site access is granted, the first wild spawn comes within a minute
+  await mutate((s) => { if (!s.sitesOnce) { s.sitesOnce = true; s.nextSpawnAt = Math.min(s.nextSpawnAt, Date.now() + rand(...ECON.firstSpawnMs)); } });
 });
 chrome.permissions.onRemoved.addListener(() => ensureRegistration());
 chrome.tabs.onRemoved.addListener(async (tabId) => {
@@ -495,8 +515,9 @@ async function diagnose() {
   const s = await load(), n = Date.now();
   const tab = await activeTab();
   const url = tab?.url || "";
-  const d = { permission: await hasSites(), registered: false, url, host: hostOf(url), injectable: /^https?:\/\//.test(url), blocked: false, snoozed: s.snoozeUntil > n, loader: false, nextSpawnAt: s.nextSpawnAt, now: n };
+  const d = { permission: false, anySites: await hasSites(), registered: false, url, host: hostOf(url), injectable: /^https?:\/\//.test(url), blocked: false, snoozed: s.snoozeUntil > n, loader: false, nextSpawnAt: s.nextSpawnAt, now: n };
   d.registered = (await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] })).length > 0;
+  d.permission = d.injectable ? covers(await grantedOrigins(), url) : d.anySites;
   d.blocked = isBlocked(d.host, s.settings.blocked);
   if (tab && d.injectable && d.permission) {
     try { [{ result: d.loader }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => !!globalThis.__pkbL }); }
@@ -545,6 +566,32 @@ async function spawnHere({ tier, pid: wantPid }) {
     await clearEnc();
     return { error: String(e?.message || e) };
   }
+}
+
+// v1.3: a practice signing right on the welcome page, before any site access is asked for.
+// Only from the extension's own tab, only after the starter pick and before the first real catch.
+async function practice(msg, sender) {
+  const tabId = sender.tab?.id;
+  if (tabId == null || !sender.url?.startsWith(chrome.runtime.getURL(""))) return { error: "Open the welcome page to practice." };
+  const r = await mutate(async (s) => {
+    const n = clock(s);
+    if (!s.starter) return { error: "Pick your first signing first." };
+    if (s.stats.caught > 0) return { error: "You've already signed someone. Go find them in the wild!" };
+    const e = await getEnc();
+    if (e && !e.done && n < e.expiresAt && e.tabId !== tabId) return { error: "Someone is already out there." };
+    const home = ROUTES.find((x) => x.id === s.starter.route);
+    const pool = (home?.ids || []).filter((id) => TIER_OF[id] === TIER_LOW && !TRAIT_ONLY.has(id));
+    const pid = pick(pool.length ? pool : randomPool(TIER_LOW));
+    const enc = { id: crypto.randomUUID(), pid, tier: TIER_OF[pid], shiny: false, practice: true, tabId, spawnedAt: n, expiresAt: n + ECON.engagedTtlMs, engaged: false, done: false, misses: 0, breakouts: 0 };
+    s.stats.spawns++;
+    await setEnc(enc);
+    return { enc, settings: { muted: s.settings.muted, art: s.settings.art } };
+  });
+  if (!r.enc) return r;
+  r.sprite = await spriteB64(monPath(r.settings.art, r.enc.pid));
+  r.name = NAMES[r.enc.pid];
+  r.t = tierInfo(r.enc.tier);
+  return r;
 }
 
 async function engage({ encId }, sender) {
@@ -661,7 +708,7 @@ async function getState() {
   s = await load();
   const n = Date.now();
   return {
-    save: s, sites: await hasSites(), dev: DEV, xpNeed: xpForLevel(s.level), now: n, enc: await getEnc(),
+    save: s, sites: await hasSites(), allSites: await allSites(), siteHosts: [...new Set((await grantedOrigins()).map(hostOfPattern).filter((h) => h && h !== "*"))].sort(), dev: DEV, xpNeed: xpForLevel(s.level), now: n, enc: await getEnc(),
     buffs: { lure: buffLeft(s, "lure", n), boost: buffLeft(s, "boost", n) },
     route: routeOn(s, n) ? { id: s.route.id, left: s.route.until - n } : null,
     total: TOTAL, milestoneAts: MILESTONES.map((m) => m.at), sets: Object.keys(SPRITE_SETS),
@@ -833,7 +880,7 @@ const HANDLERS = {
   despawn: (m) => endEnc({ ...m, why: "despawn" }),
   state: getState, setting: setSetting, route: setRoute, debug: __DEV__ ? debug : () => ({ error: "dev only" }), buy, use: useItem, transfer, snooze, block: blockSite,
   diagnose, fixTab, spawnHere: __DEV__ ? spawnHere : () => ({ error: "dev only" }),
-  setBuddy, buddyHide, buddyPos, buddyTick, exportSave, importSave, pickStarter, introSeen,
+  setBuddy, buddyHide, buddyPos, buddyTick, exportSave, importSave, pickStarter, introSeen, practice,
 };
 // Intents a content script (running on a website) is allowed to send.
 const FROM_PAGE = new Set(["claim", "engage", "throw", "run", "despawn", "setting", "buddyTick", "buddyPos", "buddyHide"]);

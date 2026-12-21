@@ -151,3 +151,9 @@ footer{text-align:center;padding:2px 0 4px}
 .repline{margin-top:8px}
 .repline .row{display:flex;justify-content:space-between}
 body.gated #tabs,body.gated .tab,body.gated #status,body.gated #perm,body.gated #ready{display:none!important}
+/* v1.3 practice + site choice */
+.permChoices{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.btn.big.alt{background:#606878}
+.btn.big.alt:hover{background:#707a8c}
+.practice .guide{display:flex;gap:10px;align-items:flex-start}
+body.gated #practice{display:none!important}

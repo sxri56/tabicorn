@@ -12,6 +12,11 @@
 - **Stamps:** signing every member of a route's group (in any mode) stamps it once and pays `PACK.routeStampReward` (default 500 coins + 3 tier-3 pitches).
 - **Unlocks:** the first `PACK.routesOpen` routes (pack order) start open and each stamp opens the next. The SW refuses a locked route. Packs without `routesOpen` keep every route open.
 
+## Site access (v1.3)
+- Nothing is asked for at install. After the starter pick, the welcome page runs a practice signing (an extension page needs no site access; the encounter is bound to the welcome tab).
+- Then the player picks: **a few sites** (`PACK.sitePack`, one prompt), or **everywhere** (`http://*/*`, `https://*/*`). Any other site can be added later from the popup ("Play on this site", one-site prompt) or Settings.
+- Content scripts are registered for exactly the granted patterns (or everything). `activeTab` lets the popup see the current site; the "is this site on" check compares the URL against real grants, never the temporary activeTab access.
+
 ## Onboarding (v1.2)
 - `PACK.onboarding` + `PACK.starters`: on first run a guide character (an image in `assets/items/`, never in the roster) walks through a few steps on the welcome page, then the player picks one starter.
 - The starter is signed straight into the collection, becomes the buddy, and its `route` is always open for that player (on top of `routesOpen` and stamps). One pick per save; players with an older save get the pick (no intro) on the Scout tab.

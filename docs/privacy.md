@@ -1,6 +1,6 @@
 # Tabicorn privacy policy
 
-*Effective December 19, 2026*
+*Effective December 21, 2026*
 
 Tabicorn is a browser game. It has no servers, no accounts, no analytics and no ads, and it never sends anything over the network.
 
@@ -27,7 +27,8 @@ Removing the extension deletes all of its stored data. You can also reset progre
 ## Permissions
 - **storage:** saves your progress on your device.
 - **scripting:** draws characters and the catch screen on the page you're viewing.
-- **Site access (optional, asked for on first run):** lets characters appear on websites. You can turn it off anytime in Chrome's extension settings.
+- **activeTab:** when you open the popup, lets it see which site you're on so it can offer "Play on this site". Nothing is read until you open it.
+- **Site access (optional):** lets characters appear on the sites you choose: a few starter sites, single sites you add, or everywhere. You can change it anytime in Settings or in Chrome's extension settings.
 
 ## Contact
 Questions: open an issue at github.com/sxri56/tabicorn/issues.

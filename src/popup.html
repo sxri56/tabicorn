@@ -17,10 +17,17 @@
 
   <section class="card onboard" id="onboard" hidden></section>
 
+  <section class="card practice" id="practice" hidden></section>
+
   <section class="card perm" id="perm" hidden>
-    <h2>Let {{creatures}} appear on websites</h2>
-    <p>Wild {{creatures}} pop up on the pages you browse. Chrome will ask to let {{gameName}} "read and change data on websites": that's so it can draw the {{creatures}} on the page. To pick who shows up, it glances at the page's address and look (dark mode, 404s, paywalls) right there in your browser. None of it is saved or sent anywhere.</p>
-    <button class="btn big" id="grant">Turn on spawns</button>
+    <h2>Where should {{creatures}} show up?</h2>
+    <p>Pick a few sites to start, or go everywhere. Chrome will ask to let {{gameName}} "read and change data" on those sites: that's only so it can draw {{creatures}} on the page. It glances at the page's address and look to pick who shows up, right in your browser. Nothing is saved or sent anywhere.</p>
+    <div class="permChoices">
+      <button class="btn big" id="grantPack" hidden>Just a few sites</button>
+      <div class="small muted" id="packList" hidden></div>
+      <button class="btn big alt" id="grant">Everywhere</button>
+    </div>
+    <p class="small muted">You can add any other site later: open {{gameName}} on it and hit "Play on this site".</p>
   </section>
 
   <section class="card perm done" id="ready" hidden></section>
@@ -137,6 +144,12 @@
         <button class="btn sm" data-snooze="tomorrow">Until tomorrow 8am</button>
         <button class="btn sm ok" data-snooze="0" id="resume">Resume</button>
       </div>
+    </div>
+    <div class="card" id="sitesCard">
+      <h3>Where they show up</h3>
+      <div class="small" id="sitesNow"></div>
+      <ul class="blocked" id="siteList"></ul>
+      <div class="devrow" id="siteActs"></div>
     </div>
     <div class="card">
       <h3>Blocked sites</h3>
