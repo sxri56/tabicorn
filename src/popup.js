@@ -1,4 +1,4 @@
-import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS, STARTERS, ONBOARDING, SITE_PACK, sitePatterns } from "./data.js";
+import { NAMES, TIERS, TIER_ORDER, TIER_OF, ITEMS, ITEM_ORDER, STORE, MILESTONES, TRANSFER_COINS, BUDDY, PACK, TOTAL, SPRITE_SETS, PACES, PACE_ORDER, ROUTES, CHAIN_ROUTES, ROUTE_MS, routesUnlocked, routeUnlocked, SECRETS, STARTERS, ONBOARDING, SITE_PACK, sitePatterns } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 const ORIGINS = ["http://*/*", "https://*/*"];
@@ -136,9 +136,10 @@ function renderRoutes() {
     for (const r of rs) {
       const active = on && on.id === r.id;
       if (!routeUnlocked(st.save.stamps, r.id, st.save.starter?.route)) {
-        const need = ROUTES.findIndex((x) => x.id === r.id) - routesUnlocked(st.save.stamps) + 1;
+        const need = CHAIN_ROUTES.findIndex((x) => x.id === r.id) - routesUnlocked(st.save.stamps) + 1;
+        const after = r.opensAfter && ROUTES.find((x) => x.id === r.opensAfter);
         const lrow = el("div", "route locked"), li = el("div", "info");
-        li.append(el("div", "dname", `${r.name} `), el("div", "small muted", need === 1 ? "Locked. Stamp 1 more route to open it." : `Locked. Stamp ${need} more routes to open it.`));
+        li.append(el("div", "dname", `${r.name} `), el("div", "small muted", after ? `Locked. Stamp ${after.name} to open it.` : need === 1 ? "Locked. Stamp 1 more route to open it." : `Locked. Stamp ${need} more routes to open it.`));
         li.firstChild.append(el("span", "small muted", "LOCKED"));
         const lb = el("button", "btn sm", "Locked"); lb.disabled = true;
         lrow.append(li, lb); sec.append(lrow); continue;

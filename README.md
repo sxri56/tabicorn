@@ -6,7 +6,7 @@
 
 *Spotted on uwaterloo.ca. Characters spawn on any normal website, and some sites have locals of their own.*
 
-124 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
+235 characters across seven tiers, from **D** (the Intern, the Reply Guy, the Stealth Founder) to **S**, **SS** and the rainbow **SSS**. Get "left on read", hear "love it, but it's early for us", ring the bell when you close.
 
 | | | |
 |---|---|---|
@@ -43,7 +43,7 @@ Then load `dist-example/` unpacked the same way.
 - **Spawns:** one global spawn timer shared by all tabs (pull/claim, so there's never more than one). It only spawns on a visible, focused tab, never while you're typing, in fullscreen or behind a modal. Pace options: Chill, Normal or Lots. There's also snooze and a per-site block.
 - **Catch screen:** a timing bar (okay/nice/great/excellent), a throw arc, a capture flash, 1–3 shakes, breakouts and flees. Synthesized chiptune SFX with mute.
 - **Economy:** seven rarity tiers (D → C → B → A → S → SS → SSS), four pitch tiers, treats, a spawn lure, a 2× boost, a level-gated shop, duplicate transfers, collection milestones, daily tasks and daily streaks. Clock tricks are guarded against. The design was tuned with a 90-day simulation of light, median and heavy players.
-- **Route mode:** start a 20-minute route for spawns every 30–90 seconds, drawn from that area's own crowd. Two routes start open (SoMa and Sand Hill Road). Sign a route's whole group to stamp it, and each stamp unlocks the next route, from SF Bay neighborhoods to campuses like Waterloo, Berkeley and Stanford.
+- **Route mode:** start a 20-minute route for spawns every 30–90 seconds, drawn from that area's own crowd. Two routes start open (SoMa and Sand Hill Road). Sign a route's whole group to stamp it, and each stamp unlocks the next route, from SF Bay neighborhoods to campuses like Waterloo, Berkeley and Stanford. Twelve more Bay Area routes (Dogpatch, the Presidio, the Marina, Embarcadero, North Beach, Golden Gate Park, Mission Bay, the Haight, Ocean Beach, Twin Peaks, Palo Alto and Menlo Park) each open when a neighboring route is stamped.
 - **Rolodex:** grouped by rarity, D up to SSS, with a signed count per tier.
 - **First signing:** on install, the AI Research Scientist walks you through the game and you pick a starter: the Waterloo, Berkeley or MIT intern. Your school's campus route opens from day one.
 - **Reputation:** Excellent pitches build it, misses and walk-outs cost it. High rep makes characters less likely to walk, and VCs start reading your Cold Emails.

@@ -10,7 +10,7 @@
 - A pack lists routes in `PACK.routes` (`id`, `region`, `name`, `blurb`, `ids`). Starting one is free and lasts 20 min; spawns come every 30–90s.
 - On a route, D–A tiers roll with `PACK.routeOdds` (only tiers the route actually has) and come only from that route's group. S and up keep their global weight and pool. Habitats, secrets and page traits are off while a route runs.
 - **Stamps:** signing every member of a route's group (in any mode) stamps it once and pays `PACK.routeStampReward` (default 500 coins + 3 tier-3 pitches).
-- **Unlocks:** the first `PACK.routesOpen` routes (pack order) start open and each stamp opens the next. The SW refuses a locked route. Packs without `routesOpen` keep every route open.
+- **Unlocks:** the first `PACK.routesOpen` routes (pack order) start open and each stamp opens the next. A route with `opensAfter: "<id>"` sits outside that chain and opens once the named route is stamped (v1.4), so new routes can be added without re-locking anyone's later routes. The SW refuses a locked route. Packs without `routesOpen` keep every route open.
 
 ## Site access (v1.3)
 - Nothing is asked for at install. After the starter pick, the welcome page runs a practice signing (an extension page needs no site access; the encounter is bound to the welcome tab).

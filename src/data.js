@@ -96,9 +96,16 @@ export const ROUTE_MS = 20 * 60e3;              // one route run
 export const ROUTE_GAP_MS = [30e3, 90e3];        // spawns every 30-90s while on a route
 export const ROUTES = PACK.routes || [];
 // Progressive unlocks: the first `routesOpen` routes (pack order) start open; each stamped route opens the next one.
-export const routesUnlocked = (stamps) => Math.min(ROUTES.length, (PACK.routesOpen ?? ROUTES.length) + ROUTES.filter((r) => stamps?.[r.id]).length);
+// Routes with `opensAfter` sit outside the chain: each opens once the route it names is stamped (v1.4).
+export const CHAIN_ROUTES = ROUTES.filter((r) => !r.opensAfter);
+export const routesUnlocked = (stamps) => Math.min(CHAIN_ROUTES.length, (PACK.routesOpen ?? CHAIN_ROUTES.length) + ROUTES.filter((r) => stamps?.[r.id]).length);
 // `starterRoute`: the campus route your starter opened (always open for you).
-export const routeUnlocked = (stamps, id, starterRoute) => { const i = ROUTES.findIndex((r) => r.id === id); return i >= 0 && (i < routesUnlocked(stamps) || id === starterRoute); };
+export const routeUnlocked = (stamps, id, starterRoute) => {
+  const r = ROUTES.find((x) => x.id === id); if (!r) return false;
+  if (id === starterRoute) return true;
+  if (r.opensAfter) return !!stamps?.[r.opensAfter];
+  return CHAIN_ROUTES.indexOf(r) < routesUnlocked(stamps);
+};
 
 // ---------- v1.2: starters, reputation, pitch rules, legend gate, hard bar (all optional per pack) ----------
 export const STARTERS = PACK.starters || [];
